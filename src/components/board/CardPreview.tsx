@@ -2,7 +2,7 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Flag, ListChecks, MessageSquare, Ban, Layers, Calendar } from "lucide-react";
+import { Flag, ListChecks, MessageSquare, Ban, Layers, Calendar, BadgeCheck, Hourglass } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isCardOverdue } from "@/lib/dates";
 import { assigneeId, assigneeName, assigneeInitial } from "./assignees";
@@ -95,6 +95,18 @@ export function CardPreview({
           <span className="truncate text-[9px] leading-tight text-[#C1440E] dark:text-[#E8703A]">
             {card.blockedByCard ? `Blocked by "${card.blockedByCard.title}"` : card.blockedReason || "Blocked"}
           </span>
+        </div>
+      )}
+
+      {card.approverId && (
+        <div
+          className={cn(
+            "mt-1.5 flex items-center gap-1 text-[10px] font-medium",
+            card.approvedAt ? "text-[#0F7A5C] dark:text-[#3FBF95]" : "text-[#6554C0] dark:text-[#8777D9]",
+          )}
+        >
+          {card.approvedAt ? <BadgeCheck className="h-3 w-3" /> : <Hourglass className="h-3 w-3" />}
+          {card.approvedAt ? "Signed off" : "Awaiting sign-off"}
         </div>
       )}
 

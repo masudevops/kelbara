@@ -61,6 +61,8 @@ const card = (overrides: Partial<BoardCard> = {}): BoardCard => ({
   ],
   _count: { comments: 3 },
   parent: null,
+  approverId: null,
+  approvedAt: null,
   children: [],
   ...overrides,
 });

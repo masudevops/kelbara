@@ -11,6 +11,8 @@ import {
   deleteCardSchema,
   listCardsByBoardSchema,
   listAssignedToMeSchema,
+  setCardApproverSchema,
+  approveCardSchema,
 } from "@/schemas/card.schema";
 import {
   createCard,
@@ -20,8 +22,16 @@ import {
   deleteCard,
   setCardLabels,
   setCardAssignees,
+  setCardApprover,
+  setCardApproval,
 } from "../services/card.service";
-import { notifyCardAssigned, notifyAutomationTriggered } from "../services/notification.service";
+import {
+  notifyCardAssigned,
+  notifyAutomationTriggered,
+  notifyApprovalRequested,
+  notifyCardApproved,
+} from "../services/notification.service";
+import { assertAdmin } from "../permissions";
 
 const cardInclude = {
   cardType: true,
@@ -195,6 +205,54 @@ export const cardRouter = router({
       labelIds: input.labelIds,
     });
 
+    return { success: true };
+  }),
+
+  /// Sign-off workflow (Epic 16). Admin-only: if anyone could name
+  /// themselves approver, the gate would mean nothing.
+  setApprover: protectedProcedure.input(setCardApproverSchema).mutation(async ({ ctx, input }) => {
+    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
+    if (!card) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+    await assertAdmin(ctx.db, card.organizationId, ctx.userId);
+
+    if (input.approverId) {
+      const membership = await ctx.db.membership.findFirst({
+        where: { organizationId: card.organizationId, userId: input.approverId, status: "ACTIVE" },
+      });
+      if (!membership) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "The approver must be a member of this workspace." });
+      }
+    }
+
+    const { changed } = await setCardApprover(ctx.db, {
+      organizationId: card.organizationId,
+      actorId: ctx.userId,
+      cardId: input.cardId,
+      approverId: input.approverId,
+    });
+    if (changed && input.approverId) {
+      await notifyApprovalRequested(ctx.db, { cardId: input.cardId, approverId: input.approverId, actorId: ctx.userId });
+    }
+    return { success: true };
+  }),
+
+  approve: protectedProcedure.input(approveCardSchema).mutation(async ({ ctx, input }) => {
+    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
+    if (!card) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+
+    const { changed } = await setCardApproval(ctx.db, {
+      organizationId: card.organizationId,
+      actorId: ctx.userId,
+      cardId: input.cardId,
+      approved: input.approved,
+    });
+    if (changed && input.approved) {
+      await notifyCardApproved(ctx.db, { cardId: input.cardId, approverId: ctx.userId });
+    }
     return { success: true };
   }),
 

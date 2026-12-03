@@ -62,6 +62,7 @@ A running list of what's actually built and verified vs. what's planned. Update 
 ### Live collaboration
 - **Real-time sync** (Supabase Realtime): card and column changes made by one person appear for everyone else viewing the same board within seconds, no manual refresh — verified with two simultaneous sessions, both card creation and drag-and-drop moves. Required fixing a real RLS gap: Realtime authenticates via Supabase's native `auth.uid()`, which our custom Postgres-direct RLS bridge didn't recognize until now (`app.current_user_id()` was extended to check both paths, and needed `SECURITY DEFINER` to actually call `auth.uid()`, since `postgres` itself can't delegate schema access it doesn't own on Supabase's platform — see `prisma/rls/001_helper_functions.sql`)
 - **Email notifications** (via Resend): assigned a card → email; someone comments on a card you're assigned to → email. Never notifies you of your own actions. Verified end-to-end (mutations succeed, Resend API is called correctly) — actual delivery to arbitrary recipients needs a verified domain in Resend (currently sandboxed to the account owner's own address, a Resend platform restriction, not a bug)
+- **Sign-off workflow** (Epic 16): admins mark a column as requiring sign-off and name a card's approver; only the approver can sign off, and unapproved cards can't enter that column
 - **Due-date reminders** (Epic 15): a daily job notifies assignees in-app and by one digest email about cards due today/tomorrow or overdue (de-duplicated; UTC dates)
 - **Deep links**: a notification email links straight to the specific card (`/boards/[id]?card=[cardId]`), opening its detail panel automatically — not just the board
 
@@ -109,7 +110,6 @@ Not a commitment — flagging where a "best of both" idea could genuinely improv
 
 - Time tracking (estimated vs. actual)
 - Sprint/cycle grouping for the IT template (start/end dates, burndown-lite view)
-- Inspection/sign-off workflow for the Construction template (a named approver must sign off before a card reaches "Complete" — the schema already has the columns for this, `Card.approverId`/`approvedAt`, unused until this ships)
 - Lightweight wiki module (markdown pages per workspace, opt-in)
 
 ## 🔮 Planned (Phase 3 — later)

@@ -70,3 +70,13 @@ export const listCardsByBoardSchema = z.object({
 export const listAssignedToMeSchema = z.object({
   organizationId: z.string(),
 });
+
+export const setCardApproverSchema = z.object({
+  cardId: z.string(),
+  approverId: z.string().nullable(),
+});
+
+export const approveCardSchema = z.object({
+  cardId: z.string(),
+  approved: z.boolean(),
+});

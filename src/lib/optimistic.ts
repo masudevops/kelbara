@@ -126,6 +126,8 @@ export function makeTempBoardCard(column: BoardColumn, title: string): BoardCard
     checklistItems: [],
     _count: { comments: 0 },
     parent: null,
+    approverId: null,
+    approvedAt: null,
     children: [],
   };
 }

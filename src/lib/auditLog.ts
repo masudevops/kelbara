@@ -42,6 +42,12 @@ export function describeAuditLog(entry: { action: AuditAction; metadata: unknown
       return "deleted this card";
     case "CARD_ASSIGNED":
       return "changed the assignee";
+    case "CARD_APPROVER_SET":
+      return "changed who signs off on this card";
+    case "CARD_APPROVED":
+      return "signed off on this card";
+    case "CARD_APPROVAL_REVOKED":
+      return "revoked their sign-off";
     case "CARD_UPDATED": {
       const meta = entry.metadata;
       if (meta && typeof meta === "object" && !Array.isArray(meta)) {

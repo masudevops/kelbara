@@ -182,3 +182,69 @@ export async function notifyAutomationTriggered(
     });
   }
 }
+
+/// Sign-off workflow (Epic 16): tells the newly named approver a card is
+/// waiting on them. Skipped when an admin names themselves.
+export async function notifyApprovalRequested(
+  db: Prisma.TransactionClient,
+  params: { cardId: string; approverId: string; actorId: string },
+) {
+  if (params.approverId === params.actorId) return;
+
+  const [card, approver, actor] = await Promise.all([
+    db.card.findUnique({ where: { id: params.cardId } }),
+    db.user.findUnique({ where: { id: params.approverId } }),
+    db.user.findUnique({ where: { id: params.actorId } }),
+  ]);
+  if (!card || !approver) return;
+
+  const actorName = actor?.fullName ?? actor?.email ?? "Someone";
+  const url = await cardLink(db, card);
+  await sendEmail({
+    to: approver.email,
+    subject: `Sign-off requested: ${card.title}`,
+    html: emailShell(
+      `<p>${escapeHtml(actorName)} asked you to sign off on:</p>
+       <p style="font-weight: 600; font-size: 16px;">${escapeHtml(card.title)}</p>`,
+      url,
+      "Review card",
+    ),
+  });
+
+  await createNotification(db, {
+    organizationId: card.organizationId,
+    userId: approver.id,
+    type: "APPROVAL_REQUESTED",
+    cardId: card.id,
+    actorId: params.actorId,
+    message: `${actorName} asked you to sign off on: ${card.title}`,
+  });
+}
+
+/// Tells a card's (registered-user) assignees it was signed off, so
+/// whoever's waiting to move it on knows they can. In-app only — a
+/// sign-off is a nudge, not something worth an email per assignee.
+export async function notifyCardApproved(
+  db: Prisma.TransactionClient,
+  params: { cardId: string; approverId: string },
+) {
+  const [card, approver, assignees] = await Promise.all([
+    db.card.findUnique({ where: { id: params.cardId } }),
+    db.user.findUnique({ where: { id: params.approverId } }),
+    db.cardAssignee.findMany({ where: { cardId: params.cardId, userId: { not: null } } }),
+  ]);
+  if (!card) return;
+  const approverName = approver?.fullName ?? approver?.email ?? "The approver";
+
+  for (const { userId } of assignees) {
+    if (!userId || userId === params.approverId) continue;
+    await createNotification(db, {
+      organizationId: card.organizationId,
+      userId,
+      type: "CARD_APPROVED",
+      cardId: card.id,
+      actorId: params.approverId,
+      message: `${approverName} signed off on: ${card.title}`,
+    });
+  }
+}

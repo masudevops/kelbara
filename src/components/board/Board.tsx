@@ -58,6 +58,9 @@ export function Board({
   const [filters, setFilters] = useState<BoardFilters>(EMPTY_BOARD_FILTERS);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [highlightedColumnId, setHighlightedColumnId] = useState<string | null>(null);
+  // Why a drop was refused (sign-off gate, Epic 16) — shown briefly
+  // instead of letting the move fail on the server and silently snap back.
+  const [moveNotice, setMoveNotice] = useState<string | null>(null);
   const groupBy = useSyncExternalStore(
     subscribeToGroupBy,
     () => getStoredGroupBy(boardId),
@@ -192,6 +195,15 @@ export function Board({
     const card = sourceColumn.cards.find((c) => c.id === activeId);
     if (!card) return;
 
+    if (targetColumn.id !== sourceColumn.id && targetColumn.requiresApproval && !card.approvedAt) {
+      showMoveNotice(
+        card.approverId
+          ? `"${card.title}" needs sign-off before it can go into ${targetColumn.name}.`
+          : `"${card.title}" needs an approver and their sign-off before it can go into ${targetColumn.name}.`,
+      );
+      return;
+    }
+
     // Neighbor lookup uses the same band-grouped order the column is
     // actually rendered in (identity when groupBy is "none") — otherwise
     // a drag between two swimlane bands would compute a fractional
@@ -233,7 +245,12 @@ export function Board({
     moveCard.mutate(
       { cardId: activeId, columnId: targetColumn.id, beforePosition: before, afterPosition: after },
       {
-        onError: () => setColumns(snapshot),
+        onError: (err) => {
+          setColumns(snapshot);
+          // e.g. the approval was revoked in another session since this
+          // board last refreshed.
+          if (err.data?.code === "PRECONDITION_FAILED") showMoveNotice(err.message);
+        },
         onSettled: endMutation,
       },
     );
@@ -254,6 +271,11 @@ export function Board({
         onSettled: endMutation,
       },
     );
+  }
+
+  function showMoveNotice(message: string) {
+    setMoveNotice(message);
+    setTimeout(() => setMoveNotice((current) => (current === message ? null : current)), 5000);
   }
 
   function openCard(cardId: string) {
@@ -375,6 +397,15 @@ export function Board({
       )}
 
       <BoardProgressBar columns={filteredColumns} onSegmentClick={handleProgressSegmentClick} />
+
+      {moveNotice && (
+        <p
+          role="status"
+          className="mb-3 rounded-md border border-[#6554C0]/30 bg-[#6554C0]/10 px-3 py-2 text-sm text-[#14242E] dark:border-[#8777D9]/40 dark:bg-[#8777D9]/15 dark:text-[#E7EEF0]"
+        >
+          {moveNotice}
+        </p>
+      )}
 
       <DndContext
         id={`board-${boardId}`}

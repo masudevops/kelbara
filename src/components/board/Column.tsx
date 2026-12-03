@@ -71,6 +71,14 @@ export function Column({
               blocked
             </span>
           )}
+          {column.requiresApproval && (
+            <span
+              title="Cards need sign-off before they can move here"
+              className="rounded bg-[#6554C0]/10 px-1.5 py-0.5 text-[9px] font-medium text-[#6554C0] dark:bg-[#8777D9]/22 dark:text-[#8777D9]"
+            >
+              sign-off
+            </span>
+          )}
           {column.isDoneColumn && (
             <span className="rounded bg-[#0F7A5C]/10 px-1.5 py-0.5 text-[9px] font-medium text-[#0F7A5C] dark:bg-[#3FBF95]/22 dark:text-[#3FBF95]">
               done
@@ -112,7 +120,9 @@ export function Column({
               })}
         </SortableContext>
 
-        {adding ? (
+        {/* A new card can't have been signed off yet, so a gated column
+            has no "+ Add card" (the server rejects it too). */}
+        {column.requiresApproval ? null : adding ? (
           <div className="rounded-md border border-[#D3DBD8] bg-white p-2 dark:border-[#23414F] dark:bg-[#0F2A3D]">
             <textarea
               autoFocus

@@ -13,14 +13,17 @@ type Column = {
   position: string;
   isDoneColumn: boolean;
   isBlockedColumn: boolean;
+  requiresApproval: boolean;
 };
 
 export function ColumnsManager({
   boardId,
   initialColumns,
+  isAdmin,
 }: {
   boardId: string;
   initialColumns: Column[];
+  isAdmin: boolean;
 }) {
   const utils = trpc.useUtils();
   const [columns, setColumns] = useState(initialColumns);
@@ -144,6 +147,25 @@ export function ColumnsManager({
                   }
                 />
                 Done column
+              </label>
+              {/* Admin-only on the server too (Epic 16) — a member who
+                  could switch the gate off could skip the sign-off. */}
+              <label
+                className="flex items-center gap-1.5 text-xs text-[#55707D] dark:text-[#8FA8B3]"
+                title={
+                  isAdmin
+                    ? "Cards can only enter this column once their approver has signed off"
+                    : "Only workspace admins can change this"
+                }
+              >
+                <Checkbox
+                  checked={column.requiresApproval}
+                  disabled={!isAdmin}
+                  onChange={(e) =>
+                    updateColumn.mutate({ columnId: column.id, requiresApproval: e.target.checked })
+                  }
+                />
+                Requires sign-off
               </label>
 
               <button

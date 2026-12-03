@@ -61,6 +61,9 @@ enum AuditAction {
   MEMBER_INVITED
   MEMBER_ROLE_CHANGED
   MEMBER_REMOVED
+  CARD_APPROVER_SET // sign-off workflow (Epic 16)
+  CARD_APPROVED
+  CARD_APPROVAL_REVOKED
 }
 
 enum NotificationType {
@@ -69,6 +72,8 @@ enum NotificationType {
   AUTOMATION
   DUE_SOON // daily cron, src/app/api/cron/due-reminders (Epic 15)
   OVERDUE
+  APPROVAL_REQUESTED // sign-off workflow (Epic 16)
+  CARD_APPROVED
 }
 
 /// Only one action exists today (MVP scope matches the exact "when moved
@@ -131,6 +136,7 @@ model User {
   /// column is dropped in a follow-up. See cardAssignments for the
   /// current multi-assignee relation.
   assignedCards      Card[]          @relation("CardAssignee")
+  cardsToApprove     Card[]          @relation("CardApprover")
   cardAssignments    CardAssignee[]
   comments           Comment[]
   auditLogs          AuditLog[]      @relation("AuditActor")
@@ -494,8 +500,10 @@ model Card {
   /// Fractional-index string for ordering within a column.
   position String
 
-  /// Inspection/sign-off (Phase 3): nullable now, unused until that
-  /// feature ships — avoids a backfill migration later.
+  /// Sign-off workflow (Epic 16): an admin names an approver; only that
+  /// person can set approvedAt. A card can't move into (or be created in)
+  /// a Column.requiresApproval column until approvedAt is set — enforced
+  /// in card.service.ts, so automations are bound by it too.
   approverId String?   @map("approver_id")
   approvedAt DateTime? @map("approved_at")
 
@@ -513,6 +521,7 @@ model Card {
   parent          Card?        @relation("CardParent", fields: [parentCardId], references: [id], onDelete: SetNull)
   children        Card[]       @relation("CardParent")
   blockedByCard   Card?        @relation("CardBlockedBy", fields: [blockedByCardId], references: [id], onDelete: SetNull)
+  approver        User?        @relation("CardApprover", fields: [approverId], references: [id], onDelete: SetNull)
   blocking        Card[]       @relation("CardBlockedBy")
 
   labels         CardLabel[]
@@ -531,6 +540,7 @@ model Card {
   @@index([assigneeContactId])
   @@index([parentCardId])
   @@index([blockedByCardId])
+  @@index([approverId])
   @@index([organizationId, isBlocked])
   @@index([organizationId, dueDate])
   @@map("cards")
