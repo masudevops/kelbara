@@ -10,6 +10,7 @@
     "lint": "eslint",
     "test": "dotenv -e .env.local -- vitest run",
     "test:watch": "dotenv -e .env.local -- vitest",
+    "test:unit": "vitest run tests/unit",
     "db:migrate": "dotenv -e .env.local -- prisma migrate dev",
     "db:generate": "prisma generate",
     "db:studio": "dotenv -e .env.local -- prisma studio",

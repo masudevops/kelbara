@@ -18,8 +18,9 @@ jobs:
     timeout-minutes: 15
     # Placeholders only: the build needs these names to exist, but nothing
     # here connects to a real database, Supabase project, Redis, or Resend.
-    # The Vitest suite is deliberately NOT run here: it needs a real
-    # Postgres with RLS applied, and must never point at production.
+    # The DB-backed Vitest suite is deliberately NOT run here: it needs a
+    # real Postgres with RLS applied, and must never point at production.
+    # Only tests/unit/ (pure logic) runs.
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
       DIRECT_URL: postgresql://ci:ci@localhost:5432/ci
@@ -46,6 +47,11 @@ jobs:
 
       - name: Typecheck
         run: npx tsc --noEmit
+
+      # Pure-logic tests only (no DB); tests/setup.ts just needs the
+      # placeholder DATABASE_URL/DIRECT_URL above to be set.
+      - name: Unit tests
+        run: npm run test:unit
 
       - run: npm run build
 
