@@ -15,8 +15,10 @@ type TransactionClient = Prisma.TransactionClient;
 /// before writing the in-app notification row. Caught live in testing —
 /// a slow/failing Resend response pushed a mutation past 5s and the
 /// whole transaction (including unrelated DB writes) got killed by
-/// Prisma's "Transaction already closed" error. 20s comfortably covers
-/// realistic email-API latency without masking a truly hung request.
+/// Prisma's "Transaction already closed" error. sendEmail now defers the
+/// Resend call to after the response (src/lib/resend.ts), so email
+/// latency no longer counts against this; the 20s is kept as headroom
+/// and can be lowered once that's been watched in production.
 export async function withRlsContext<T>(
   userId: string,
   fn: (db: TransactionClient) => Promise<T>,

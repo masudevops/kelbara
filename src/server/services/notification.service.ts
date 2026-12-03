@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, NotificationType } from "@prisma/client";
-import { sendEmail } from "@/lib/resend";
+import { escapeHtml, sendEmail } from "@/lib/resend";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -63,7 +63,7 @@ export async function sendInviteEmail(params: {
     to: params.to,
     subject: `${params.inviterName} invited you to join ${params.organizationName} on Kelbara`,
     html: emailShell(
-      `<p>${params.inviterName} invited you to join <strong>${params.organizationName}</strong> on Kelbara as a ${params.role === "ADMIN" ? "project manager" : "team member"}.</p>`,
+      `<p>${escapeHtml(params.inviterName)} invited you to join <strong>${escapeHtml(params.organizationName)}</strong> on Kelbara as a ${params.role === "ADMIN" ? "project manager" : "team member"}.</p>`,
       url,
       "Accept invite",
     ),
@@ -91,8 +91,8 @@ export async function notifyCardAssigned(
     to: assignee.email,
     subject: `You were assigned: ${card.title}`,
     html: emailShell(
-      `<p>${actorName} assigned you a card:</p>
-       <p style="font-weight: 600; font-size: 16px;">${card.title}</p>`,
+      `<p>${escapeHtml(actorName)} assigned you a card:</p>
+       <p style="font-weight: 600; font-size: 16px;">${escapeHtml(card.title)}</p>`,
       url,
       "View card",
     ),
@@ -133,9 +133,9 @@ export async function notifyNewComment(
       to: assignee.email,
       subject: `New comment on: ${card.title}`,
       html: emailShell(
-        `<p>${authorName} commented on a card you're assigned to:</p>
-         <p style="font-weight: 600; font-size: 16px;">${card.title}</p>
-         <p style="color: #55707D; white-space: pre-wrap;">${params.body}</p>`,
+        `<p>${escapeHtml(authorName)} commented on a card you're assigned to:</p>
+         <p style="font-weight: 600; font-size: 16px;">${escapeHtml(card.title)}</p>
+         <p style="color: #55707D; white-space: pre-wrap;">${escapeHtml(params.body)}</p>`,
         url,
         "View card",
       ),
@@ -178,8 +178,8 @@ export async function notifyAutomationTriggered(
       to: assignee.email,
       subject: `Automation triggered: ${card.title}`,
       html: emailShell(
-        `<p>The automation "${params.automationName}" ran on a card assigned to you:</p>
-         <p style="font-weight: 600; font-size: 16px;">${card.title}</p>`,
+        `<p>The automation "${escapeHtml(params.automationName)}" ran on a card assigned to you:</p>
+         <p style="font-weight: 600; font-size: 16px;">${escapeHtml(card.title)}</p>`,
         url,
         "View card",
       ),
