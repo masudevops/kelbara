@@ -35,6 +35,7 @@ status as stories land; don't let this drift out of sync with reality.
 | 11 | [Progress bars & board-progress chart](./11-progress-and-charts.md) | No | Very low |
 | 12 | [Auth & invite flow audit](./12-auth-invite-flow-audit.md) | No | Low |
 | 13 | [Optimistic UI](./13-optimistic-ui.md) | No | Low |
+| 14 | [CSV export](./14-csv-export.md) | No | Very low |
 
 Ordered by risk/value, not strict priority — 1 and 2 are safe enough to do
 back-to-back before checking in; 5–7 each touch enough surface area that

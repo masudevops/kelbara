@@ -10,6 +10,7 @@ import {
   deleteCustomFieldDefinitionSchema,
   setCustomFieldValueSchema,
   listCustomFieldValuesSchema,
+  listCustomFieldValuesByBoardSchema,
   type formulaSchema,
   type rollupSchema,
 } from "@/schemas/customField.schema";
@@ -169,6 +170,69 @@ export const customFieldRouter = router({
       result.push({ fieldDefinitionId: def.id, value: computed === null ? null : String(computed) });
     }
     return result;
+  }),
+
+  /// Every card's custom field values for one board, in one round trip —
+  /// for CSV export (Epic 14), where calling listValues per card would be
+  /// an N+1. Computes FORMULA/ROLLUP values the same way listValues does
+  /// (src/lib/formula.ts), in memory from the stored values it already
+  /// loaded. Rollups sum direct children of the same card type; children
+  /// live on the same board, so they're already in `cards`. Archived
+  /// cards are loaded too (listValues' rollup doesn't exclude archived
+  /// children either, and the two must agree) but get no output row.
+  listValuesByBoard: protectedProcedure.input(listCustomFieldValuesByBoardSchema).query(async ({ ctx, input }) => {
+    const cards = await ctx.db.card.findMany({
+      where: { boardId: input.boardId },
+      select: {
+        id: true,
+        cardTypeId: true,
+        parentCardId: true,
+        archivedAt: true,
+        customFieldValues: { select: { fieldDefinitionId: true, value: true } },
+      },
+    });
+
+    const cardTypeIds = [...new Set(cards.map((c) => c.cardTypeId).filter((id): id is string => id !== null))];
+    const definitions = await ctx.db.customFieldDefinition.findMany({
+      where: { cardTypeId: { in: cardTypeIds } },
+      orderBy: [{ cardTypeId: "asc" }, { position: "asc" }],
+    });
+
+    const storedByCard = new Map(
+      cards.map((c) => [c.id, new Map(c.customFieldValues.map((v) => [v.fieldDefinitionId, v.value]))]),
+    );
+    const computedDefsByType = new Map<string, typeof definitions>();
+    for (const def of definitions) {
+      if (def.fieldType !== "FORMULA" && def.fieldType !== "ROLLUP") continue;
+      computedDefsByType.set(def.cardTypeId, [...(computedDefsByType.get(def.cardTypeId) ?? []), def]);
+    }
+
+    const values: Record<string, Record<string, string | null>> = {};
+    for (const card of cards) {
+      if (card.archivedAt) continue;
+      const stored = storedByCard.get(card.id)!;
+      const row: Record<string, string | null> = Object.fromEntries(stored);
+
+      for (const def of card.cardTypeId ? (computedDefsByType.get(card.cardTypeId) ?? []) : []) {
+        if (!def.formula) continue;
+        let computed: number | null;
+        if (def.fieldType === "FORMULA") {
+          computed = evaluateFormula(def.formula as unknown as Formula, stored);
+        } else {
+          const childValueMaps = cards
+            .filter((c) => c.parentCardId === card.id && c.cardTypeId === card.cardTypeId)
+            .map((c) => storedByCard.get(c.id)!);
+          computed = evaluateRollup(def.formula as unknown as Rollup, childValueMaps);
+        }
+        row[def.id] = computed === null ? null : String(computed);
+      }
+      values[card.id] = row;
+    }
+
+    return {
+      definitions: definitions.map((d) => ({ id: d.id, name: d.name, fieldType: d.fieldType, cardTypeId: d.cardTypeId })),
+      values,
+    };
   }),
 
   setValue: protectedProcedure.input(setCustomFieldValueSchema).mutation(async ({ ctx, input }) => {
