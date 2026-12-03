@@ -7,12 +7,18 @@ import {
   deleteAutomationSchema,
 } from "@/schemas/automation.schema";
 import { assertAdmin } from "../permissions";
+import { normalizeAutomation, validateAutomationShape } from "@/lib/automation-rules";
 
 export const automationRouter = router({
   list: protectedProcedure.input(listAutomationsSchema).query(({ ctx, input }) =>
     ctx.db.automation.findMany({
       where: { boardId: input.boardId },
-      include: { triggerColumn: { select: { id: true, name: true } } },
+      include: {
+        triggerColumn: { select: { id: true, name: true } },
+        actionColumn: { select: { id: true, name: true } },
+        actionLabel: { select: { id: true, name: true, color: true } },
+        actionUser: { select: { id: true, fullName: true, email: true } },
+      },
       orderBy: { createdAt: "asc" },
     }),
   ),
@@ -20,12 +26,46 @@ export const automationRouter = router({
   create: protectedProcedure.input(createAutomationSchema).mutation(async ({ ctx, input }) => {
     await assertAdmin(ctx.db, input.organizationId, ctx.userId);
 
+    const shapeError = validateAutomationShape(input);
+    if (shapeError) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: shapeError });
+    }
+    const fields = normalizeAutomation(input);
+
+    // Referenced rows must belong to this board / workspace — RLS already
+    // stops cross-tenant ids, this stops cross-board ones.
+    const board = await ctx.db.board.findUnique({ where: { id: input.boardId } });
+    if (!board || board.organizationId !== input.organizationId) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+    for (const columnId of [fields.triggerColumnId, fields.actionColumnId]) {
+      if (!columnId) continue;
+      const column = await ctx.db.column.findUnique({ where: { id: columnId } });
+      if (!column || column.boardId !== input.boardId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That column isn't on this board." });
+      }
+    }
+    if (fields.actionLabelId) {
+      const label = await ctx.db.label.findUnique({ where: { id: fields.actionLabelId } });
+      if (!label || label.organizationId !== input.organizationId) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That label doesn't exist in this workspace." });
+      }
+    }
+    if (fields.actionUserId) {
+      const membership = await ctx.db.membership.findFirst({
+        where: { organizationId: input.organizationId, userId: fields.actionUserId, status: "ACTIVE" },
+      });
+      if (!membership) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That person isn't a member of this workspace." });
+      }
+    }
+
     return ctx.db.automation.create({
       data: {
         organizationId: input.organizationId,
         boardId: input.boardId,
         name: input.name,
-        triggerColumnId: input.triggerColumnId,
+        ...fields,
       },
     });
   }),

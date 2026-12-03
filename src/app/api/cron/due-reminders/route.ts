@@ -33,7 +33,18 @@ export async function GET(request: Request) {
   const digests = buildDueDigests(rows, appUrl);
   const { sent, failed } = await sendEmailBatch(digests);
 
+  // Overdue automations (Epic 17) ride the same daily run — same trust
+  // model, see prisma/rls/012_automation_runs.sql.
+  const automationRuns = await prisma.$queryRaw<unknown[]>`select * from app.run_overdue_automations()`;
+
   // Counts only — no emails or card titles in logs/responses.
-  console.log(`[cron] due-reminders: ${rows.length} notifications, ${sent} emails sent, ${failed} failed`);
-  return Response.json({ notifications: rows.length, emailsSent: sent, emailsFailed: failed });
+  console.log(
+    `[cron] due-reminders: ${rows.length} notifications, ${sent} emails sent, ${failed} failed, ${automationRuns.length} overdue automations applied`,
+  );
+  return Response.json({
+    notifications: rows.length,
+    emailsSent: sent,
+    emailsFailed: failed,
+    automationsApplied: automationRuns.length,
+  });
 }
