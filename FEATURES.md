@@ -41,7 +41,7 @@ A running list of what's actually built and verified vs. what's planned. Update 
 
 ### Boards
 - Create a board blank, or from a starter template:
-  - **IT / Dev** — Backlog, To Do, In Progress, Blocked, In Review, Done; Task/Bug/Feature card types
+  - **Software** (formerly "IT / Dev") — Backlog, To Do, In Progress, Blocked, In Review, Done; Task/Bug/Feature card types
   - **Construction** — Backlog, Scheduled, In Progress, Blocked/Waiting on Inspection, Punch List, Complete; Task/Punch Item/Inspection card types
 - Board list per workspace
 - Column management: rename, reorder (up/down), add, delete (blocked if the column still has cards, to avoid silently losing them)
@@ -81,6 +81,20 @@ A running list of what's actually built and verified vs. what's planned. Update 
 - Deployed on Vercel (free tier), database on Supabase (free tier)
 - Local dev: seed script for demo data, RLS setup scripts, migration workflow documented in `prisma/rls/README.md` and `ARCHITECTURE.md`
 
+### Roadmap Epics 1–12 (Aug–Nov 2026)
+Shipped and verified live; details per epic in `docs/roadmap/`.
+- **Card activity log** (Epic 1): the card detail panel shows the card's `AuditLog` history
+- **Card front & live board filtering** (Epic 2): due-date badge on card previews; filter the live board, not just the Backlog
+- **Blocked-by linked card** (Epic 3): a card can be blocked by another card, not just a free-text reason
+- **Swimlanes** (Epic 4): group a board's columns into horizontal bands by assignee, priority, or card type (mobile: in the toolbar's bottom sheet)
+- **Multiple assignees** (Epic 5): several members and/or contacts per card
+- **Timeline / roadmap view** (Epic 6): cards as duration bars across a date axis
+- **Custom fields** (Epic 7), **formula fields** (Epic 9), **rollup fields** (Epic 10): per-card-type fields, computed fields (e.g. Quantity × Unit Cost), and sums across a parent's sub-tasks
+- **Progress bars** (Epic 11): per-task and per-board progress
+- **Reliability** (Epic 8): Labels-toggle race fixed, Redis rate limiting on signup/login/forgot-password/invite/comment, backup/restore runbook. Error monitoring (Sentry) still pending an account
+- **Auth** (Epic 12): password recovery (forgot/reset password); live audit of signup/invite email links still open
+- Also: **My Work** view (cards assigned to you across boards), **workspace rename**, **in-app light/dark toggle** in the sidebar, workflow templates
+
 ## 🚧 Next up
 
 The agreed "practical features to attract external users" list is done: ~~real-time sync~~ → ~~notifications~~ → ~~file attachments~~ → ~~search~~. Members & invites, contacts, card type management, and rendered markdown are all done too. Nothing left in this tier — remaining work is the borrowed-ideas list and Phase 2/3 below, not started.
@@ -93,9 +107,7 @@ Not a commitment — flagging where a "best of both" idea could genuinely improv
 
 - Due-date reminders in the activity feed / email (assignment and comment notifications exist; a due-date reminder needs a scheduled job, not just an event trigger, which the current notification system doesn't have)
 - Time tracking (estimated vs. actual)
-- Swimlanes (group board rows by assignee, priority, or location)
 - CSV export of a board/backlog
-- A manual dark-mode toggle (dark mode already *renders* correctly today based on OS/browser preference — there's just no in-app switch to override it)
 - Sprint/cycle grouping for the IT template (start/end dates, burndown-lite view)
 - Inspection/sign-off workflow for the Construction template (a named approver must sign off before a card reaches "Complete" — the schema already has the columns for this, `Card.approverId`/`approvedAt`, unused until this ships)
 - Lightweight wiki module (markdown pages per workspace, opt-in)
@@ -105,5 +117,5 @@ Not a commitment — flagging where a "best of both" idea could genuinely improv
 - AI suggestions: draft a card description from a short note, summarize a long comment thread, suggest priority/labels — always a suggestion the user accepts/edits, never an auto-write, scoped strictly to one workspace's data
 
 ---
-*Last updated: 2026-08-09. Cross-reference `ARCHITECTURE.md` for how things are built; this file is about what's built.*
+*Last updated: 2026-12-03. Cross-reference `ARCHITECTURE.md` for how things are built; this file is about what's built.*
 

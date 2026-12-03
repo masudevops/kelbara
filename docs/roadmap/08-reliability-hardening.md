@@ -1,6 +1,6 @@
 # Epic 8: Reliability & security hardening
 
-**Status:** In progress — 8.1 done, 8.2 done, 8.3 in progress (Sentry account pending), 8.4 done
+**Status:** In progress — 8.1 done, 8.2 done, 8.3 in progress (Sentry account pending), 8.4 done, 8.5 done
 **Schema change:** No
 **Risk:** Low (8.1), Medium (8.2/8.3 — new external services), Low (8.4 — docs only)
 
@@ -125,6 +125,32 @@ below, don't sign up for or wire in either without checking first.
 - [ ] Don't add Sentry breadcrumbs/context that leak cross-tenant data
       (e.g. don't log full request payloads containing another org's
       data) — scrub or limit context to IDs, not full row contents.
+
+### 8.5 — Dependency advisories, email off the transaction, error boundaries, CI (2026-12-03)
+- [x] `next` 16.3.0 → 16.5.0 (critical RCEs incl. `next/og` ImageResponse,
+      which `opengraph-image.tsx`/`twitter-image.tsx` use), `zod` → 4.6.7
+      (validation memory-exhaustion DoS), transitive `sharp`/`source-map-js`
+      via `npm audit fix`.
+- [x] **Accepted risk:** the remaining high advisories (`prisma`,
+      `@prisma/config`, `effect`, `deepmerge-ts`) are only fixed in Prisma 7,
+      which this project pins against. They're in the Prisma CLI/config
+      toolchain, not the request path. Revisit when the pin is lifted.
+- [x] `sendEmail` (`src/lib/resend.ts`) schedules the Resend call with
+      Next's `after()` instead of awaiting it inside `withRlsContext`'s
+      transaction, so a slow Resend no longer holds a pooled connection.
+      User-controlled text in email HTML is now escaped (`escapeHtml`) —
+      previously card titles/comment bodies could inject markup into
+      emails sent to teammates.
+- [x] Error/loading boundaries: `global-error.tsx`, `not-found.tsx`,
+      workspace `error.tsx` + `loading.tsx`, board `loading.tsx`.
+- [x] `.github/workflows/ci.yml`: lint, typecheck, build, and
+      `npm audit --omit=dev --audit-level=critical` on PRs and pushes to
+      main. No DB-backed tests in CI until there's a dedicated test DB.
+- Considered and dropped: rate-limiting `attachment.create` (the browser
+  uploads to Storage before that call runs, so it wouldn't protect the
+  quota — a per-org storage cap is the real fix) and `search.query`
+  (already debounced and capped at 8+5 rows). Card CRUD stays unthrottled
+  per this epic's non-goals.
 
 ### 8.4 — Document backup/restore posture — DONE
 - [x] Checked: the project is on Supabase's **Free** plan, which has no
