@@ -3,18 +3,6 @@ import { Resend } from "resend";
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-/// Escapes user-controlled text (card titles, names, comment bodies)
-/// before it's interpolated into email HTML, so nobody can inject
-/// markup or links into emails sent to their teammates.
-export function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 async function deliver(params: { to: string; subject: string; html: string }) {
   try {
     const { error } = await resend.emails.send({
@@ -29,6 +17,37 @@ async function deliver(params: { to: string; subject: string; html: string }) {
   } catch (err) {
     console.error("[email] send threw:", err);
   }
+}
+
+const BATCH_LIMIT = 100; // Resend's max emails per batch request
+
+/// Sends many emails in as few requests as possible (Resend allows 2
+/// requests/second, so one-request-per-email breaks past a couple of
+/// recipients). Awaited, unlike sendEmail: callers are background jobs
+/// (the due-reminders cron) that want an accurate sent/failed count.
+/// Never throws — a failed chunk is logged and counted.
+export async function sendEmailBatch(
+  emails: { to: string; subject: string; html: string }[],
+): Promise<{ sent: number; failed: number }> {
+  const from = process.env.RESEND_FROM_EMAIL ?? "Kelbara <onboarding@resend.dev>";
+  let sent = 0;
+  let failed = 0;
+  for (let i = 0; i < emails.length; i += BATCH_LIMIT) {
+    const chunk = emails.slice(i, i + BATCH_LIMIT);
+    try {
+      const { error } = await resend.batch.send(chunk.map((e) => ({ from, ...e })));
+      if (error) {
+        console.error("[email] batch send failed:", error);
+        failed += chunk.length;
+      } else {
+        sent += chunk.length;
+      }
+    } catch (err) {
+      console.error("[email] batch send threw:", err);
+      failed += chunk.length;
+    }
+  }
+  return { sent, failed };
 }
 
 /// Fire-and-forget email send: logs failures instead of throwing, since

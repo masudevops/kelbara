@@ -1,22 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, NotificationType } from "@prisma/client";
-import { escapeHtml, sendEmail } from "@/lib/resend";
+import { sendEmail } from "@/lib/resend";
+import { emailShell, escapeHtml } from "@/lib/email-template";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-
-function emailShell(bodyHtml: string, ctaUrl: string, ctaLabel: string): string {
-  return `
-    <div style="font-family: -apple-system, sans-serif; max-width: 480px; margin: 0 auto; color: #14242E;">
-      ${bodyHtml}
-      <p style="margin-top: 24px;">
-        <a href="${ctaUrl}" style="display: inline-block; background: #1D5C8A; color: white; padding: 10px 18px; border-radius: 6px; text-decoration: none; font-weight: 500;">
-          ${ctaLabel}
-        </a>
-      </p>
-      <p style="margin-top: 32px; font-size: 12px; color: #55707D;">Kelbara</p>
-    </div>
-  `;
-}
 
 async function cardLink(db: Prisma.TransactionClient, card: { organizationId: string; boardId: string; id: string }) {
   const org = await db.organization.findUnique({
