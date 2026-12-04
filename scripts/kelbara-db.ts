@@ -45,6 +45,7 @@ import {
   pendingMigrations,
   requireRecentVerifiedBackup,
 } from "./lib/prod-safety";
+import { ensureQaAccount } from "./lib/qa";
 
 const BACKFILLS = ["card-type-board", "workflow-templates", "card-assignees"];
 
@@ -301,6 +302,22 @@ async function prod(op: string | undefined, rest: string[]) {
       logOperation({ op: "sql", phase: "done", projectRef, files: rest });
       return;
     }
+    case "qa-account": {
+      // Synthetic QA login for post-deploy smoke tests (its own workspace,
+      // created by the smoke test on first sign-in). No customer data.
+      const { env, projectRef } = loadProductionEnv();
+      if (!env.NEXT_PUBLIC_SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
+        throw new EnvGuardError("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY are needed in .env.local.");
+      }
+      await confirmProductionOperation(projectRef, "create or confirm the QA smoke-test account", "qa-account");
+      const result = await ensureQaAccount({
+        supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
+        secretKey: env.SUPABASE_SECRET_KEY,
+        baseUrl: "https://kelbara.com",
+      });
+      logOperation({ op: "qa-account", projectRef, created: result.created });
+      return;
+    }
     case "rls": {
       // Re-applies EVERY prisma/rls file and may rotate app_user's password
       // if DATABASE_URL in .env.local doesn't connect. Interactive only;
@@ -322,7 +339,9 @@ async function prod(op: string | undefined, rest: string[]) {
       return;
     }
     default:
-      throw new EnvGuardError("Usage: prod <migrate-status | migrate-deploy | backup | sql <files…> | rls | backfill <name>>");
+      throw new EnvGuardError(
+        "Usage: prod <migrate-status | migrate-deploy | backup | sql <files…> | qa-account | rls | backfill <name>>",
+      );
   }
 }
 
