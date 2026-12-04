@@ -157,7 +157,44 @@ Each one requires all of the following:
 1. The explicitly named `*:prod` script.
 2. `KELBARA_ALLOW_PROD=1`.
 3. `KELBARA_PROD_PROJECT_REF=<ref>`, which must match every URL in `.env.local`.
-4. An interactive terminal where you type the project ref back.
+4. Confirmation of **this one operation**:
+   - **Interactive** (default, for people): type the project ref at the prompt.
+   - **Non-interactive** (agents under `docs/runbooks/release-policy.md`):
+     `KELBARA_PROD_APPROVAL=<ref>/<operation>`, naming the exact scope.
+     The runner prints the token it expects if it's missing or wrong.
+
+     | Operation | Approval key |
+     |---|---|
+     | `db:backup:prod` | `backup` |
+     | `db:migrate:status:prod` | `migrate-status` |
+     | `db:migrate:prod` | `migrate-deploy:<every pending migration, comma-separated>` |
+     | `db:sql:prod -- a.sql b.sql` | `sql:a.sql,b.sql` |
+     | `db:rls:prod`, `db:backfill:prod` | interactive only |
+
+     Set it for one command only (`KELBARA_PROD_APPROVAL=… npm run …`).
+     Never put it in a file.
+
+Writes (`migrate-deploy`, `sql`, `backfill`) additionally require, in
+both modes:
+
+- a **verified, restore-tested backup** of the same project from the
+  last 120 minutes (`db:backup:prod`);
+- **no drift**: every migration applied on the target must exist in this
+  checkout with the same checksum, and none may be marked failed;
+- **content checks** (the non-interactive path refuses; the interactive
+  path warns): pending migrations must be additive (no DROP / DELETE /
+  TRUNCATE / UPDATE / RENAME / REVOKE / type change), and SQL files may
+  contain only function definitions, execute grants, RLS enablement and
+  drop-and-recreate of the same policy;
+- **post-checks**: no table loses rows, migrations are fully applied, and
+  deployed functions are identical to the tested local versions.
+
+Every production operation is appended to
+`~/kelbara-backups/prod-operations.log` (JSON lines, no credentials).
+
+The runner reads `.env.local` from the checkout it runs in. To run from a
+worktree, symlink it for the duration of the operation and remove the
+link afterwards (`.env*` is gitignored).
 
 ```bash
 KELBARA_ALLOW_PROD=1 KELBARA_PROD_PROJECT_REF=<project-ref> npm run db:migrate:prod

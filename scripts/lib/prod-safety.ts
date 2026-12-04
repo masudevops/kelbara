@@ -1,0 +1,228 @@
+/// Safety checks for production database operations (scripts/kelbara-db.ts
+/// `prod …`). Pure helpers are unit-tested in tests/unit/prod-safety.test.ts.
+/// Nothing here prints connection strings or credentials.
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import crypto from "node:crypto";
+import { Client } from "pg";
+import { REPO_ROOT, EnvGuardError } from "./env-profile";
+
+export const BACKUP_ROOT = path.join(os.homedir(), "kelbara-backups");
+export const BACKUP_MAX_AGE_MINUTES = 120;
+const MIGRATIONS_DIR = path.join(REPO_ROOT, "prisma", "migrations");
+
+// ---------------------------------------------------------------------------
+// SQL inspection (pure)
+// ---------------------------------------------------------------------------
+
+/// Removes `-- …` line comments and `/* … */` block comments outside of
+/// quoted strings and dollar-quoted bodies.
+export function stripSqlComments(sql: string): string {
+  return splitSqlStatements(sql).join(";\n");
+}
+
+/// Splits SQL into top-level statements, respecting '…' strings, "…"
+/// identifiers and $tag$…$tag$ bodies, and dropping comments. Returns
+/// trimmed, non-empty statements without the trailing semicolon.
+export function splitSqlStatements(sql: string): string[] {
+  const statements: string[] = [];
+  let current = "";
+  let i = 0;
+  while (i < sql.length) {
+    const ch = sql[i];
+    const next = sql[i + 1];
+    if (ch === "-" && next === "-") {
+      while (i < sql.length && sql[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && next === "*") {
+      const end = sql.indexOf("*/", i + 2);
+      i = end === -1 ? sql.length : end + 2;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      const quote = ch;
+      let j = i + 1;
+      while (j < sql.length) {
+        if (sql[j] === quote && sql[j + 1] === quote) j += 2;
+        else if (sql[j] === quote) break;
+        else j++;
+      }
+      current += sql.slice(i, j + 1);
+      i = j + 1;
+      continue;
+    }
+    if (ch === "$") {
+      const tag = /^\$[A-Za-z_]*\$/.exec(sql.slice(i))?.[0];
+      if (tag) {
+        const end = sql.indexOf(tag, i + tag.length);
+        const stop = end === -1 ? sql.length : end + tag.length;
+        current += sql.slice(i, stop);
+        i = stop;
+        continue;
+      }
+    }
+    if (ch === ";") {
+      if (current.trim()) statements.push(current.trim());
+      current = "";
+      i++;
+      continue;
+    }
+    current += ch;
+    i++;
+  }
+  if (current.trim()) statements.push(current.trim());
+  return statements;
+}
+
+/// The statement with dollar-quoted bodies and string literals blanked,
+/// so keywords inside a function body don't count as top-level DDL.
+function outerText(statement: string): string {
+  return statement
+    .replace(/\$[A-Za-z_]*\$[\s\S]*?\$[A-Za-z_]*\$/g, "$$")
+    .replace(/'(?:[^']|'')*'/g, "''")
+    .replace(/"(?:[^"]|"")*"/g, '""')
+    // Foreign-key referential actions describe future behaviour, not a
+    // change made by this migration.
+    .replace(/\bON\s+(DELETE|UPDATE)\s+(CASCADE|SET\s+NULL|SET\s+DEFAULT|RESTRICT|NO\s+ACTION)\b/gi, "");
+}
+
+const DESTRUCTIVE = /\b(DROP|DELETE|TRUNCATE|UPDATE|RENAME|REVOKE)\b|\bALTER\s+COLUMN\b[\s\S]*\bTYPE\b/i;
+
+/// Throws unless every top-level statement of a migration is additive
+/// (no DROP / DELETE / TRUNCATE / UPDATE / RENAME / REVOKE / type change).
+export function assertNonDestructiveMigration(name: string, sql: string) {
+  for (const statement of splitSqlStatements(sql)) {
+    const match = DESTRUCTIVE.exec(outerText(statement));
+    if (match) {
+      throw new EnvGuardError(
+        `Migration ${name} contains a potentially destructive statement (${match[0].toUpperCase()}). ` +
+          "That needs the owner's explicit approval and the interactive path.",
+      );
+    }
+  }
+}
+
+/// Statement kinds allowed in a non-interactive RLS/SQL-function
+/// deployment: function (re)definitions, execute grants, RLS enablement,
+/// and policy re-creation (drop-if-exists immediately followed by a
+/// create of the same policy on the same table).
+export function assertApprovedRlsSql(name: string, sql: string) {
+  const statements = splitSqlStatements(sql).map((s) => s.replace(/\s+/g, " "));
+  for (let i = 0; i < statements.length; i++) {
+    const s = statements[i];
+    if (/^create or replace function [a-z_]+\.[a-z_]+\s*\(/i.test(s)) continue;
+    if (/^(grant|revoke) execute on function [a-z_]+\.[a-z_]+\(\) (to|from) [a-z_]+$/i.test(s)) continue;
+    if (/^alter table [a-z_]+ enable row level security$/i.test(s)) continue;
+    const drop = /^drop policy if exists ([a-z_]+) on ([a-z_]+)$/i.exec(s);
+    if (drop) {
+      const create = new RegExp(`^create policy ${drop[1]} on ${drop[2]}\\b`, "i");
+      if (create.test(statements[i + 1] ?? "")) {
+        i++;
+        continue;
+      }
+    }
+    throw new EnvGuardError(`${name}: statement not allowed in a non-interactive deployment: "${s.slice(0, 80)}…"`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Migrations: drift and pending
+// ---------------------------------------------------------------------------
+
+export function localMigrations(): { name: string; checksum: string; sql: string }[] {
+  return fs
+    .readdirSync(MIGRATIONS_DIR, { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .map((d) => {
+      const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, d.name, "migration.sql"), "utf8");
+      return { name: d.name, checksum: crypto.createHash("sha256").update(sql).digest("hex"), sql };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/// Compares the target's _prisma_migrations with the repo. Throws on any
+/// drift (unknown, failed, rolled back or modified migrations). Returns
+/// the local migrations not yet applied, in order.
+export async function pendingMigrations(directUrl: string) {
+  const client = new Client({ connectionString: directUrl });
+  await client.connect();
+  try {
+    const { rows } = await client.query<{
+      migration_name: string;
+      checksum: string;
+      finished_at: Date | null;
+      rolled_back_at: Date | null;
+    }>("select migration_name, checksum, finished_at, rolled_back_at from _prisma_migrations order by started_at");
+    const local = localMigrations();
+    const byName = new Map(local.map((m) => [m.name, m]));
+    const applied = new Set<string>();
+    for (const row of rows) {
+      if (row.rolled_back_at) continue;
+      if (!row.finished_at) throw new EnvGuardError(`Migration ${row.migration_name} is marked failed on the target. Stopping.`);
+      const mine = byName.get(row.migration_name);
+      if (!mine) throw new EnvGuardError(`Schema drift: ${row.migration_name} is applied on the target but not in this checkout.`);
+      if (mine.checksum !== row.checksum) throw new EnvGuardError(`Schema drift: ${row.migration_name} differs from the applied version.`);
+      applied.add(row.migration_name);
+    }
+    return local.filter((m) => !applied.has(m.name));
+  } finally {
+    await client.end();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Backups and the operations log
+// ---------------------------------------------------------------------------
+
+type Manifest = { createdAt: string; label: string; projectRef?: string; verified: boolean; totalRows: number };
+
+/// The newest verified, restore-tested backup of `projectRef`, if it is
+/// recent enough to count as the backup for an operation starting now.
+export function recentVerifiedBackup(
+  projectRef: string,
+  now = Date.now(),
+  root = BACKUP_ROOT,
+): { dir: string; manifest: Manifest } | null {
+  if (!fs.existsSync(root)) return null;
+  const candidates = fs
+    .readdirSync(root)
+    .filter((d) => d.startsWith("production-"))
+    .sort()
+    .reverse();
+  for (const dir of candidates) {
+    const file = path.join(root, dir, "manifest.json");
+    if (!fs.existsSync(file)) continue;
+    let manifest: Manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(file, "utf8")) as Manifest;
+    } catch {
+      continue;
+    }
+    if (!manifest.verified || manifest.projectRef !== projectRef) continue;
+    const ageMinutes = (now - Date.parse(manifest.createdAt)) / 60000;
+    if (ageMinutes >= 0 && ageMinutes <= BACKUP_MAX_AGE_MINUTES) return { dir: path.join(root, dir), manifest };
+    return null; // newest verified one is too old
+  }
+  return null;
+}
+
+export function requireRecentVerifiedBackup(projectRef: string) {
+  const backup = recentVerifiedBackup(projectRef);
+  if (!backup) {
+    throw new EnvGuardError(
+      `No verified, restore-tested backup of ${projectRef} from the last ${BACKUP_MAX_AGE_MINUTES} minutes. ` +
+        "Run `db:backup:prod` first.",
+    );
+  }
+  console.log(`  backup: ${path.basename(backup.dir)} (verified, ${backup.manifest.totalRows} rows)`);
+  return backup;
+}
+
+/// Append-only JSON-lines log of production operations (no credentials).
+export function logOperation(entry: Record<string, unknown>) {
+  fs.mkdirSync(BACKUP_ROOT, { recursive: true, mode: 0o700 });
+  const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
+  fs.appendFileSync(path.join(BACKUP_ROOT, "prod-operations.log"), `${line}\n`, { mode: 0o600 });
+}

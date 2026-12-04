@@ -45,9 +45,18 @@ used (`scripts/kelbara-db.ts` `prod …`); post-migration validation done.
 - Never reset production, run integration tests against it, or
   auto-modify existing workspace templates or board configurations.
 - Stay on the Supabase free plan; no new infrastructure costs.
-- The guarded production commands need an interactive terminal (typed
-  project-ref confirmation), so an operator runs them. Agents prepare,
-  validate and document the exact commands.
+- Agents run the approved production operations themselves through the
+  guarded runner's **non-interactive mode**: one command at a time with
+  `KELBARA_PROD_APPROVAL=<ref>/<exact operation scope>`. The runner
+  enforces the backup (verified, restore-tested, under 2 hours old), the
+  drift check, the additive-only content checks, the data-preservation
+  post-checks and the operations log
+  (`docs/runbooks/local-development.md` → Production). People keep the
+  interactive typed-ref prompt as the default. Destructive operations,
+  `prod rls` and backfills stay interactive-only, and need the owner's
+  approval under the exceptions below.
+- Claude Code's own permission prompts are never bypassed. If one blocks
+  a production command, the owner allows it.
 
 ## After every production deployment
 

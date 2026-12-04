@@ -32,11 +32,19 @@ import {
   assertKelbaraContainerOwnsPort,
   assertSupabaseNotLinked,
   buildLocalEnv,
-  buildProductionEnv,
+  loadProductionEnv,
+  confirmProductionOperation,
   localAppUserPassword,
   LOCAL_APP_USER_PASSWORD_ENV,
 } from "./lib/env-profile";
-import { backupDatabase, applySqlFiles, resolveRlsFiles } from "./lib/db-ops";
+import { backupDatabase, applySqlFiles, resolveRlsFiles, liveTableCounts } from "./lib/db-ops";
+import {
+  assertApprovedRlsSql,
+  assertNonDestructiveMigration,
+  logOperation,
+  pendingMigrations,
+  requireRecentVerifiedBackup,
+} from "./lib/prod-safety";
 
 const BACKFILLS = ["card-type-board", "workflow-templates", "card-assignees"];
 
@@ -196,47 +204,120 @@ function withMigrateUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return { ...env, DATABASE_URL: env.DIRECT_URL };
 }
 
+/// Row counts before vs after a production change: no existing table may
+/// lose (or, for SQL-function deployments, gain) rows.
+async function assertDataPreserved(
+  directUrl: string,
+  before: Map<string, number>,
+  opts: { allowGrowth: boolean },
+): Promise<void> {
+  const after = await liveTableCounts(directUrl);
+  const problems: string[] = [];
+  for (const [table, n] of before) {
+    const m = after.get(table);
+    if (m === undefined) problems.push(`${table} is gone`);
+    else if (m < n) problems.push(`${table}: ${n} → ${m} rows`);
+    else if (m > n && !opts.allowGrowth) problems.push(`${table}: ${n} → ${m} rows (unexpected writes)`);
+  }
+  if (problems.length > 0) {
+    throw new EnvGuardError(`Post-check failed: ${problems.join("; ")}. Investigate before anything else; restore from the backup if needed.`);
+  }
+  console.log(`  data preserved: ${before.size} tables, row counts unchanged or growing only by live traffic`);
+}
+
 async function prod(op: string | undefined, rest: string[]) {
+  const nonInteractive = !process.stdin.isTTY;
   switch (op) {
     case "migrate-status": {
-      const env = withMigrateUrl(await buildProductionEnv("prisma migrate status"));
-      run(bin("prisma"), ["migrate", "status"], env);
+      const { env, projectRef } = loadProductionEnv();
+      await confirmProductionOperation(projectRef, "read migration status", "migrate-status");
+      const pending = await pendingMigrations(env.DIRECT_URL!);
+      console.log(`  no drift: every applied migration matches this checkout`);
+      console.log(pending.length === 0 ? "  up to date" : `  pending (${pending.length}): ${pending.map((m) => m.name).join(", ")}`);
+      logOperation({ op: "migrate-status", projectRef, pending: pending.map((m) => m.name) });
       return;
     }
     case "migrate-deploy": {
-      const env = withMigrateUrl(await buildProductionEnv("prisma migrate deploy"));
-      run(bin("prisma"), ["migrate", "deploy"], env);
+      const { env, projectRef } = loadProductionEnv();
+      // Read-only drift check first: the approval names the exact pending set.
+      const pending = await pendingMigrations(env.DIRECT_URL!);
+      if (pending.length === 0) {
+        console.log("  up to date: nothing to apply");
+        return;
+      }
+      const names = pending.map((m) => m.name);
+      for (const m of pending) {
+        try {
+          assertNonDestructiveMigration(m.name, m.sql);
+        } catch (err) {
+          if (nonInteractive) throw err;
+          console.log(`  ⚠️  ${(err as Error).message}`);
+        }
+      }
+      await confirmProductionOperation(projectRef, `apply migrations ${names.join(", ")}`, `migrate-deploy:${names.join(",")}`);
+      const backup = requireRecentVerifiedBackup(projectRef);
+      const before = await liveTableCounts(env.DIRECT_URL!);
+      logOperation({ op: "migrate-deploy", phase: "start", projectRef, migrations: names, backup: backup.dir });
+      run(bin("prisma"), ["migrate", "deploy"], withMigrateUrl(env));
+      const remaining = await pendingMigrations(env.DIRECT_URL!);
+      if (remaining.length > 0) throw new EnvGuardError(`Still pending after deploy: ${remaining.map((m) => m.name).join(", ")}`);
+      await assertDataPreserved(env.DIRECT_URL!, before, { allowGrowth: true });
+      logOperation({ op: "migrate-deploy", phase: "done", projectRef, migrations: names });
+      console.log(`\n✓ Applied ${names.length} migration(s); target is up to date.`);
       return;
     }
     case "backup": {
-      const env = await buildProductionEnv("back up the database (read-only)");
-      await backupDatabase({ label: "production", directUrl: env.DIRECT_URL!, remote: true });
+      const { env, projectRef } = loadProductionEnv();
+      await confirmProductionOperation(projectRef, "back up the database (read-only)", "backup");
+      const dir = await backupDatabase({ label: "production", directUrl: env.DIRECT_URL!, remote: true, projectRef });
+      logOperation({ op: "backup", projectRef, dir, verified: true });
       return;
     }
     case "sql": {
       const files = resolveRlsFiles(rest);
-      const env = await buildProductionEnv(`apply ${rest.join(", ")} in one transaction`);
+      for (const file of files) {
+        try {
+          assertApprovedRlsSql(path.basename(file), fs.readFileSync(file, "utf8"));
+        } catch (err) {
+          if (nonInteractive) throw err;
+          console.log(`  ⚠️  ${(err as Error).message}`);
+        }
+      }
+      const { env, projectRef } = loadProductionEnv();
+      await confirmProductionOperation(projectRef, `apply ${rest.join(", ")} in one transaction`, `sql:${rest.join(",")}`);
+      const backup = requireRecentVerifiedBackup(projectRef);
       // Compare against the local stack, where these files were tested.
       let referenceUrl: string | undefined;
       try {
         referenceUrl = buildLocalEnv("development").DIRECT_URL;
       } catch {
+        if (nonInteractive) throw new EnvGuardError("Non-interactive SQL deployments must be compared with the local stack; it isn't set up.");
         console.log("  (no local stack profile: skipping the comparison with the tested local version)");
       }
+      const before = await liveTableCounts(env.DIRECT_URL!);
+      logOperation({ op: "sql", phase: "start", projectRef, files: rest, backup: backup.dir });
       await applySqlFiles({ directUrl: env.DIRECT_URL!, files, referenceUrl });
+      await assertDataPreserved(env.DIRECT_URL!, before, { allowGrowth: true });
+      logOperation({ op: "sql", phase: "done", projectRef, files: rest });
       return;
     }
     case "rls": {
       // Re-applies EVERY prisma/rls file and may rotate app_user's password
-      // if DATABASE_URL in .env.local doesn't connect. Prefer `prod sql`.
-      const env = await buildProductionEnv("apply RLS policies");
+      // if DATABASE_URL in .env.local doesn't connect. Interactive only;
+      // prefer `prod sql`.
+      if (nonInteractive) throw new EnvGuardError("`prod rls` is interactive-only. Use `prod sql <files>`.");
+      const { env, projectRef } = loadProductionEnv();
+      await confirmProductionOperation(projectRef, "apply ALL RLS policies", "rls");
       run(bin("tsx"), ["prisma/rls/apply.ts"], { ...env, RLS_ENV_FILE: PROFILE_FILES.production });
       return;
     }
     case "backfill": {
       const name = rest[0];
       if (!name || !BACKFILLS.includes(name)) throw new EnvGuardError(`Unknown backfill. One of: ${BACKFILLS.join(", ")}`);
-      const env = await buildProductionEnv(`backfill ${name}`);
+      if (nonInteractive) throw new EnvGuardError("Backfills rewrite data and are interactive-only.");
+      const { env, projectRef } = loadProductionEnv();
+      await confirmProductionOperation(projectRef, `backfill ${name}`, `backfill:${name}`);
+      requireRecentVerifiedBackup(projectRef);
       run(bin("tsx"), [`prisma/backfill-${name}.ts`], env);
       return;
     }
