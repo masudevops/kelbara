@@ -32,6 +32,9 @@
     "db:migrate:prod": "tsx scripts/kelbara-db.ts prod migrate-deploy",
     "db:backup:prod": "tsx scripts/kelbara-db.ts prod backup",
     "db:sql:prod": "tsx scripts/kelbara-db.ts prod sql",
+    "qa:account:prod": "tsx scripts/kelbara-db.ts prod qa-account",
+    "qa:smoke": "tsx scripts/qa/smoke.ts local",
+    "qa:smoke:prod": "tsx scripts/qa/smoke.ts production",
     "db:rls:prod": "tsx scripts/kelbara-db.ts prod rls",
     "db:backfill:prod": "tsx scripts/kelbara-db.ts prod backfill"
   },
@@ -76,6 +79,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.5.0",
     "pg": "^8.22.0",
+    "playwright": "1.65.2",
     "prisma": "^6.19.3",
     "supabase": "3.5.0",
     "tailwindcss": "^4",
