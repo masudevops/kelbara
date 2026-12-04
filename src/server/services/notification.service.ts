@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma, NotificationType } from "@prisma/client";
 import { sendEmail } from "@/lib/resend";
+import { canUserReadBoard } from "../board-access";
 import { emailShell, escapeHtml } from "@/lib/email-template";
 import { mentionsToText } from "@/lib/mentions";
 
@@ -72,6 +73,8 @@ export async function notifyCardAssigned(
     db.user.findUnique({ where: { id: params.actorId } }),
   ]);
   if (!card || !assignee) return;
+  // Never tell someone about a card on a board they can't see.
+  if (!(await canUserReadBoard(db, assignee.id, card.boardId))) return;
 
   const actorName = actor?.fullName ?? actor?.email ?? "Someone";
   const url = await cardLink(db, card);
@@ -120,6 +123,7 @@ export async function notifyNewComment(
     if (!assignee || assignee.id === params.authorId) continue;
     // Mentioned in this same comment: the mention email covers it.
     if (params.skipUserIds?.includes(assignee.id)) continue;
+    if (!(await canUserReadBoard(db, assignee.id, card.boardId))) continue;
 
     await sendEmail({
       to: assignee.email,
@@ -165,6 +169,7 @@ export async function notifyAutomationTriggered(
 
   for (const { user: assignee } of assignees) {
     if (!assignee || assignee.id === params.movedById) continue;
+    if (!(await canUserReadBoard(db, assignee.id, card.boardId))) continue;
 
     await sendEmail({
       to: assignee.email,
@@ -202,6 +207,7 @@ export async function notifyApprovalRequested(
     db.user.findUnique({ where: { id: params.actorId } }),
   ]);
   if (!card || !approver) return;
+  if (!(await canUserReadBoard(db, approver.id, card.boardId))) return;
 
   const actorName = actor?.fullName ?? actor?.email ?? "Someone";
   const url = await cardLink(db, card);
@@ -243,6 +249,7 @@ export async function notifyCardApproved(
 
   for (const { userId } of assignees) {
     if (!userId || userId === params.approverId) continue;
+    if (!(await canUserReadBoard(db, userId, card.boardId))) continue;
     await createNotification(db, {
       organizationId: card.organizationId,
       userId,
@@ -286,6 +293,10 @@ export async function notifyMentions(
     }),
     db.user.findUnique({ where: { id: params.authorId } }),
   ]);
+  // Only people who can see this board hear about mentions on it.
+  const readable: typeof memberships = [];
+  for (const m of memberships) if (await canUserReadBoard(db, m.userId, card.boardId)) readable.push(m);
+  memberships.splice(0, memberships.length, ...readable);
   if (memberships.length === 0) return [];
 
   const authorName = author?.fullName ?? author?.email ?? "Someone";

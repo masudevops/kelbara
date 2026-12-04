@@ -60,6 +60,7 @@ export default async function BoardPage({
         <Board
           boardId={boardId}
           organizationId={organization.id}
+          canEdit={board.access.canEdit}
           initialColumns={columns}
           cardTypes={cardTypes}
           members={members}

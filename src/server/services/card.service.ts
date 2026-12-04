@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { generateKeyBetween } from "fractional-indexing";
 import { writeAuditLog } from "./audit.service";
+import { requireBoardAccess } from "../board-access";
 import { isAttachmentPathFor, removeAttachmentFiles } from "./attachment.service";
 
 /// Sign-off gate (Epic 16): a card can only enter a requiresApproval
@@ -78,7 +79,7 @@ async function assertValidParent(
 /// links, sign-off, automations). Archived cards are read-only until
 /// restored, and so are cards on a deleted (archived) board. Reads,
 /// restore and admin permanent delete don't go through this.
-export async function loadWritableCard(db: Prisma.TransactionClient, cardId: string) {
+export async function loadWritableCard(db: Prisma.TransactionClient, cardId: string, userId: string) {
   const card = await db.card.findUnique({
     where: { id: cardId },
     include: { board: { select: { archivedAt: true } } },
@@ -95,6 +96,8 @@ export async function loadWritableCard(db: Prisma.TransactionClient, cardId: str
   if (card.board.archivedAt) {
     throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This card's board has been deleted." });
   }
+  // Board-level access (S3/M8): writes need edit access to the board.
+  await requireBoardAccess(db, card.boardId, userId, "edit");
   return card;
 }
 
@@ -488,12 +491,12 @@ export async function setCardLabels(
   // racing — without this, a "delete all, recreate desired set" pattern
   // lets whichever transaction happens to commit last win, regardless of
   // which one the client issued last (Epic 8.1).
-  await db.$queryRaw`select id from cards where id = ${params.cardId} for update`;
+  const [{ board_id: boardId }] = await db.$queryRaw<{ board_id: string }[]>`select board_id from cards where id = ${params.cardId} for update`;
 
   await db.cardLabel.deleteMany({ where: { cardId: params.cardId } });
   if (params.labelIds.length > 0) {
     await db.cardLabel.createMany({
-      data: params.labelIds.map((labelId) => ({ cardId: params.cardId, labelId })),
+      data: params.labelIds.map((labelId) => ({ cardId: params.cardId, boardId, labelId })),
     });
   }
 
@@ -529,7 +532,7 @@ export async function setCardAssignees(
   // "current" assignees then writes a diff against it, which two
   // overlapping requests for the same card could otherwise race (Epic
   // 8.1's finding turned out to affect assignees too, not just labels).
-  await db.$queryRaw`select id from cards where id = ${params.cardId} for update`;
+  const [{ board_id: boardId }] = await db.$queryRaw<{ board_id: string }[]>`select board_id from cards where id = ${params.cardId} for update`;
 
   const current = await db.cardAssignee.findMany({ where: { cardId: params.cardId } });
 
@@ -551,9 +554,10 @@ export async function setCardAssignees(
   if (addedUserIds.length > 0 || addedContactIds.length > 0) {
     await db.cardAssignee.createMany({
       data: [
-        ...addedUserIds.map((userId) => ({ organizationId: params.organizationId, cardId: params.cardId, userId })),
+        ...addedUserIds.map((userId) => ({ organizationId: params.organizationId, boardId, cardId: params.cardId, userId })),
         ...addedContactIds.map((contactId) => ({
           organizationId: params.organizationId,
+          boardId,
           cardId: params.cardId,
           contactId,
         })),

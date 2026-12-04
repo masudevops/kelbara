@@ -7,6 +7,8 @@ export async function createComment(
   return db.comment.create({
     data: {
       organizationId: params.organizationId,
+      // Also derived by a DB trigger; resolved here for Prisma's required field.
+      boardId: (await db.card.findUniqueOrThrow({ where: { id: params.cardId }, select: { boardId: true } })).boardId,
       cardId: params.cardId,
       authorId: params.authorId,
       body: params.body,

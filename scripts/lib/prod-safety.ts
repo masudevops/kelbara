@@ -117,11 +117,13 @@ export function assertApprovedRlsSql(name: string, sql: string) {
   for (let i = 0; i < statements.length; i++) {
     const s = statements[i];
     if (/^create or replace function [a-z_]+\.[a-z_]+\s*\(/i.test(s)) continue;
-    if (/^(grant|revoke) execute on function [a-z_]+\.[a-z_]+\(\) (to|from) [a-z_]+$/i.test(s)) continue;
+    if (/^(grant|revoke) execute on function [a-z_]+\.[a-z_]+\([a-z, ]*\) (to|from) [a-z_]+(, [a-z_]+)*$/i.test(s)) continue;
     if (/^alter table [a-z_]+ enable row level security$/i.test(s)) continue;
-    const drop = /^drop policy if exists ([a-z_]+) on ([a-z_]+)$/i.exec(s);
+    if (/^create or replace trigger [a-z_]+ before (insert|update)[a-z_, ]*( or (insert|update)[a-z_, ]*)? on [a-z_]+ for each row execute function [a-z_]+\.[a-z_]+\(\)$/i.test(s)) continue;
+    const drop = /^drop policy if exists ("[^"]+"|[a-z_]+) on ((?:[a-z_]+\.)?[a-z_]+)$/i.exec(s);
     if (drop) {
-      const create = new RegExp(`^create policy ${drop[1]} on ${drop[2]}\\b`, "i");
+      const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const create = new RegExp(`^create policy ${esc(drop[1])} on ${esc(drop[2])}\\b`, "i");
       if (create.test(statements[i + 1] ?? "")) {
         i++;
         continue;

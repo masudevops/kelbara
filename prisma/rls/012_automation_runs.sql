@@ -9,8 +9,8 @@ alter table automation_runs enable row level security;
 
 drop policy if exists tenant_isolation on automation_runs;
 create policy tenant_isolation on automation_runs
-  using (organization_id = any (select app.current_org_ids()))
-  with check (organization_id = any (select app.current_org_ids()));
+  using (board_id = any (select app.readable_board_ids()))
+  with check (board_id = any (select app.editable_board_ids()));
 
 -- ------------------------------------------------------------
 -- app.run_overdue_automations()
@@ -80,6 +80,8 @@ as $$
             and m.organization_id = a.organization_id
             and m.status = 'ACTIVE'
         )
+        -- and who can see the board (board-level access, S3/M8)
+        and app.board_readable_by(a.action_user_id, c.board_id)
       )
   ),
   runs as (

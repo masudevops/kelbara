@@ -8,6 +8,7 @@ import {
 } from "@/schemas/board.schema";
 import { createBoard, archiveBoard } from "../services/board.service";
 import { assertAdmin } from "../permissions";
+import { getBoardAccess } from "../board-access";
 
 export const boardRouter = router({
   list: protectedProcedure.input(listBoardsSchema).query(({ ctx, input }) =>
@@ -33,8 +34,13 @@ export const boardRouter = router({
     if (!board) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    // The caller's own access, for read-only UI and settings visibility.
+    const access = await getBoardAccess(ctx.db, board.id, ctx.userId);
+    if (!access) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
 
-    return board;
+    return { ...board, access };
   }),
 
   create: protectedProcedure.input(createBoardSchema).mutation(({ ctx, input }) =>

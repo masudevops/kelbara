@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Kanban } from "lucide-react";
+import { Plus, Kanban, Lock } from "lucide-react";
 import { requireServerCaller, getOrgBySlugOrNotFound } from "@/server/caller";
 import { PageHeader } from "@/components/ui/page-header";
 
@@ -53,8 +53,11 @@ export default async function BoardsPage({
                 <Kanban className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <span className="block truncate font-medium text-ink">
-                  {board.name}
+                <span className="flex items-center gap-1.5 truncate font-medium text-ink">
+                  <span className="truncate">{board.name}</span>
+                  {board.visibility === "RESTRICTED" && (
+                    <Lock className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="Restricted" />
+                  )}
                 </span>
                 {board.templateKey && (
                   <span className="text-xs text-ink-muted">

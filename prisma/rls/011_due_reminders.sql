@@ -69,6 +69,8 @@ as $$
      and m.status = 'ACTIVE'
     join organizations o on o.id = c.organization_id
     where c.archived_at is null
+      -- only people who can still see the board (board-level access, S3/M8)
+      and app.board_readable_by(u.id, c.board_id)
       and c.due_date is not null
       and c.due_date::date <= (now() at time zone 'utc')::date + 1
   ),

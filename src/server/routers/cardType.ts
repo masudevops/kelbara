@@ -7,6 +7,7 @@ import {
   updateCardTypeSchema,
   deleteCardTypeSchema,
 } from "@/schemas/cardType.schema";
+import { requireBoardAccess } from "../board-access";
 
 function isUniqueNameViolation(err: unknown) {
   return err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
@@ -21,6 +22,7 @@ export const cardTypeRouter = router({
   ),
 
   create: protectedProcedure.input(createCardTypeSchema).mutation(async ({ ctx, input }) => {
+    await requireBoardAccess(ctx.db, input.boardId, ctx.userId, "configure");
     try {
       return await ctx.db.cardType.create({
         data: {
@@ -44,6 +46,7 @@ export const cardTypeRouter = router({
     if (!cardType) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    await requireBoardAccess(ctx.db, cardType.boardId, ctx.userId, "configure");
     try {
       return await ctx.db.cardType.update({ where: { id: cardTypeId }, data: fields });
     } catch (err) {
@@ -59,6 +62,7 @@ export const cardTypeRouter = router({
     if (!cardType) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    await requireBoardAccess(ctx.db, cardType.boardId, ctx.userId, "configure");
     // Card.cardTypeId is onDelete: SetNull — deleting a type just clears
     // it off any cards that had it, no blocking needed.
     await ctx.db.cardType.delete({ where: { id: input.cardTypeId } });

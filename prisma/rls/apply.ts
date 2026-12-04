@@ -180,8 +180,11 @@ async function main() {
       "008_card_assignees.sql",
       "009_custom_fields.sql",
       "010_invite_lookup_by_email.sql",
+      // 013 before 011/012: they call app.board_readable_by().
+      "013_board_access.sql",
       "011_due_reminders.sql",
       "012_automation_runs.sql",
+      "014_storage_board_access.sql",
     ]) {
       const sql = fs.readFileSync(path.join(RLS_DIR, file), "utf8");
       await admin.query(sql);

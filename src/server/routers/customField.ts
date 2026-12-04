@@ -16,6 +16,7 @@ import {
 } from "@/schemas/customField.schema";
 import { evaluateFormula, evaluateRollup, type Formula, type Rollup } from "@/lib/formula";
 import { loadWritableCard } from "../services/card.service";
+import { requireBoardAccess } from "../board-access";
 
 async function assertValidFormula(
   db: Prisma.TransactionClient,
@@ -82,9 +83,15 @@ export const customFieldRouter = router({
         orderBy: { position: "desc" },
       });
 
+      const cardType = await ctx.db.cardType.findUnique({ where: { id: input.cardTypeId }, select: { boardId: true } });
+      if (!cardType) {
+        throw new TRPCError({ code: "NOT_FOUND" });
+      }
+      await requireBoardAccess(ctx.db, cardType.boardId, ctx.userId, "configure");
       return ctx.db.customFieldDefinition.create({
         data: {
           organizationId: input.organizationId,
+          boardId: cardType.boardId,
           cardTypeId: input.cardTypeId,
           name: input.name,
           fieldType: input.fieldType,
@@ -106,6 +113,7 @@ export const customFieldRouter = router({
       if (!definition) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
+      await requireBoardAccess(ctx.db, definition.boardId, ctx.userId, "configure");
       return ctx.db.customFieldDefinition.update({
         where: { id: fieldDefinitionId },
         data: fields,
@@ -121,6 +129,7 @@ export const customFieldRouter = router({
       if (!definition) {
         throw new TRPCError({ code: "NOT_FOUND" });
       }
+      await requireBoardAccess(ctx.db, definition.boardId, ctx.userId, "configure");
       // CustomFieldValue rows cascade-delete with the definition (see
       // schema) — a field's recorded values don't need to outlive it.
       await ctx.db.customFieldDefinition.delete({ where: { id: input.fieldDefinitionId } });
@@ -236,7 +245,7 @@ export const customFieldRouter = router({
   }),
 
   setValue: protectedProcedure.input(setCustomFieldValueSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
     const definition = await ctx.db.customFieldDefinition.findUnique({
       where: { id: input.fieldDefinitionId },
     });
@@ -260,6 +269,7 @@ export const customFieldRouter = router({
       },
       create: {
         organizationId: card.organizationId,
+        boardId: card.boardId,
         cardId: input.cardId,
         fieldDefinitionId: input.fieldDefinitionId,
         value: input.value,

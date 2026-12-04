@@ -40,6 +40,7 @@ import {
   notifyCardApproved,
 } from "../services/notification.service";
 import { assertAdmin } from "../permissions";
+import { canUserReadBoard, getBoardAccess, requireBoardAccess } from "../board-access";
 
 const cardInclude = {
   cardType: true,
@@ -124,6 +125,7 @@ export const cardRouter = router({
     if (board.archivedAt) {
       throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This board has been deleted." });
     }
+    await requireBoardAccess(ctx.db, board.id, ctx.userId, "edit");
 
     return createCard(ctx.db, {
       organizationId: board.organizationId,
@@ -137,7 +139,7 @@ export const cardRouter = router({
   }),
 
   update: protectedProcedure.input(updateCardSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
 
     const { cardId, ...fields } = input;
     return updateCard(ctx.db, {
@@ -150,7 +152,7 @@ export const cardRouter = router({
   }),
 
   move: protectedProcedure.input(moveCardSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
 
     const updated = await moveCard(ctx.db, {
       organizationId: card.organizationId,
@@ -176,7 +178,7 @@ export const cardRouter = router({
   }),
 
   toggleBlocked: protectedProcedure.input(toggleBlockedSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
 
     return toggleBlocked(ctx.db, {
       organizationId: card.organizationId,
@@ -190,7 +192,13 @@ export const cardRouter = router({
   }),
 
   setAssignees: protectedProcedure.input(setCardAssigneesSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
+    // Only people who can see this board can be assigned on it.
+    for (const { userId } of input.assignees) {
+      if (userId && !(await canUserReadBoard(ctx.db, userId, card.boardId))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That person doesn't have access to this board." });
+      }
+    }
 
     const { addedUserIds } = await setCardAssignees(ctx.db, {
       organizationId: card.organizationId,
@@ -216,7 +224,7 @@ export const cardRouter = router({
   }),
 
   setLabels: protectedProcedure.input(setCardLabelsSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
 
     await setCardLabels(ctx.db, {
       organizationId: card.organizationId,
@@ -231,7 +239,7 @@ export const cardRouter = router({
   /// Sign-off workflow (Epic 16). Admin-only: if anyone could name
   /// themselves approver, the gate would mean nothing.
   setApprover: protectedProcedure.input(setCardApproverSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
     await assertAdmin(ctx.db, card.organizationId, ctx.userId);
 
     if (input.approverId) {
@@ -240,6 +248,10 @@ export const cardRouter = router({
       });
       if (!membership) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "The approver must be a member of this workspace." });
+      }
+      const approverAccess = await getBoardAccess(ctx.db, card.boardId, input.approverId);
+      if (!approverAccess?.canEdit) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "The approver needs edit access to this board." });
       }
     }
 
@@ -256,7 +268,7 @@ export const cardRouter = router({
   }),
 
   approve: protectedProcedure.input(approveCardSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
 
     const { changed } = await setCardApproval(ctx.db, {
       organizationId: card.organizationId,
@@ -276,6 +288,7 @@ export const cardRouter = router({
     if (!card) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    await requireBoardAccess(ctx.db, card.boardId, ctx.userId, "edit");
 
     await setCardArchived(ctx.db, {
       organizationId: card.organizationId,

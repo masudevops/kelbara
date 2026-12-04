@@ -139,6 +139,7 @@ export function CardDetailPanel({
   onClose,
   onChanged,
   onOpenCard,
+  canEdit = true,
 }: {
   cardId: string;
   cardTypes: CardTypeOption[];
@@ -152,6 +153,8 @@ export function CardDetailPanel({
   /// panel instance. Optional — callers that don't wire it up just won't
   /// get click-through (the parent/child names still render as text).
   onOpenCard?: (cardId: string) => void;
+  /// False for board viewers: the panel is read-only, like an archived card.
+  canEdit?: boolean;
 }) {
   const confirm = useConfirm();
   const toast = useToast();
@@ -302,7 +305,7 @@ export function CardDetailPanel({
           {
             id: tempId(),
             organizationId: card?.organizationId ?? "",
-            boardId: card?.boardId ?? null,
+            boardId: card?.boardId ?? "",
             cardId,
             authorId: me.id,
             author: me,
@@ -460,6 +463,7 @@ export function CardDetailPanel({
   // Archived cards are read-only (the server refuses writes too); the
   // fieldsets below disable every control in the editable sections.
   const isArchived = !!card.archivedAt;
+  const readOnly = isArchived || !canEdit;
   const approverMember = members.find((m) => m.userId === card.approverId);
   const mentionTargets: MentionTarget[] = members.map((m) => ({ userId: m.userId, label: memberLabel(m) }));
   const mentionName = (userId: string) =>
@@ -486,11 +490,11 @@ export function CardDetailPanel({
                 }
               }}
               rows={2}
-              readOnly={isArchived}
+              readOnly={readOnly}
               className="w-full resize-none bg-transparent text-lg font-semibold text-ink outline-none"
             />
             <div className="flex shrink-0 items-center gap-1">
-              {!card.archivedAt && (
+              {!card.archivedAt && canEdit && (
                 <button
                   onClick={async () => {
                     if (
@@ -578,6 +582,7 @@ export function CardDetailPanel({
           {card.archivedAt && (
             <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-ink-muted">
               <span>Archived {timeAgo(card.archivedAt)}. It&apos;s read-only until restored.</span>
+              {canEdit && (
               <Button
                 size="sm"
                 variant="secondary"
@@ -587,6 +592,7 @@ export function CardDetailPanel({
                 <ArchiveRestore className="h-3.5 w-3.5" />
                 Restore
               </Button>
+              )}
             </div>
           )}
 
@@ -606,7 +612,7 @@ export function CardDetailPanel({
             />
           ) : (
             <div
-              onClick={() => !isArchived && setEditingDescription(true)}
+              onClick={() => !readOnly && setEditingDescription(true)}
               className="min-h-[2.5rem] cursor-text rounded-md border border-transparent px-0.5 py-1 hover:border-line"
             >
               {card.description ? (
@@ -615,7 +621,7 @@ export function CardDetailPanel({
                 </ReactMarkdown>
               ) : (
                 <p className="text-sm text-ink-muted">
-                  {isArchived ? "No description." : "Click to add a description (markdown supported)"}
+                  {readOnly ? "No description." : "Click to add a description (markdown supported)"}
                 </p>
               )}
             </div>
@@ -623,7 +629,7 @@ export function CardDetailPanel({
         </div>
 
         {/* ---------- Metadata ---------- */}
-        <fieldset disabled={isArchived} className="contents">
+        <fieldset disabled={readOnly} className="contents">
         <div className="mt-5 space-y-4 border-t border-line px-6 pt-4">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
@@ -736,7 +742,7 @@ export function CardDetailPanel({
               members={members}
               contacts={contacts}
               value={assigneesDraft}
-              disabled={isArchived}
+              disabled={readOnly}
               onChange={(next) => {
                 setAssigneesDraft(next);
                 setAssignees.mutate({ cardId, assignees: next });
@@ -960,7 +966,7 @@ export function CardDetailPanel({
         {/* ---------- Collaboration ---------- */}
         <div className="mt-5 space-y-5 border-t border-line px-6 py-5">
           <fieldset
-            disabled={isArchived}
+            disabled={readOnly}
             data-collapsed={collapsedSections.includes("attachments")}
             className={COLLAPSIBLE_BODY}
           >
@@ -1002,7 +1008,7 @@ export function CardDetailPanel({
             </div>
           )}
 
-          <fieldset disabled={isArchived} className="space-y-5">
+          <fieldset disabled={readOnly} className="space-y-5">
           {/* Checklist */}
           <div data-collapsed={collapsedSections.includes("checklist")} className={COLLAPSIBLE_BODY}>
             <SectionToggle

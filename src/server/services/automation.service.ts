@@ -97,7 +97,7 @@ async function applyAction(
         where: { cardId_labelId: { cardId: event.cardId, labelId: automation.actionLabelId } },
       });
       if (existing) return;
-      await db.cardLabel.create({ data: { cardId: event.cardId, labelId: automation.actionLabelId } });
+      await db.cardLabel.create({ data: { cardId: event.cardId, boardId: automation.boardId, labelId: automation.actionLabelId } });
       await writeAuditLog(db, {
         organizationId: event.organizationId,
         actorId: event.actorId,
@@ -122,7 +122,12 @@ async function applyAction(
       });
       if (existing) return;
       await db.cardAssignee.create({
-        data: { organizationId: event.organizationId, cardId: event.cardId, userId: automation.actionUserId },
+        data: {
+          organizationId: event.organizationId,
+          boardId: automation.boardId,
+          cardId: event.cardId,
+          userId: automation.actionUserId,
+        },
       });
       await writeAuditLog(db, {
         organizationId: event.organizationId,
