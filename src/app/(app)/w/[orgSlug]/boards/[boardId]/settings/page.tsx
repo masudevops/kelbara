@@ -7,7 +7,7 @@ import { AutomationsManager } from "@/components/board/AutomationsManager";
 import { SaveAsTemplateButton } from "@/components/board/SaveAsTemplateButton";
 import { DeleteBoardButton } from "@/components/board/DeleteBoardButton";
 import { ArchivedCardsManager } from "@/components/board/ArchivedCardsManager";
-import { PageHeader } from "@/components/ui/page-header";
+import { BoardHeader } from "@/components/board/BoardHeader";
 
 export default async function BoardSettingsPage({
   params,
@@ -32,16 +32,19 @@ export default async function BoardSettingsPage({
 
   return (
     <div className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
-      <PageHeader
-        title={`${board.name} — Columns`}
-        description="Rename, reorder, add, or delete columns."
-        actions={
-          <SaveAsTemplateButton organizationId={organization.id} boardId={boardId} boardName={board.name} />
-        }
+      <BoardHeader
+        orgSlug={orgSlug}
+        board={board}
+        view="settings"
+        actions={<SaveAsTemplateButton organizationId={organization.id} boardId={boardId} boardName={board.name} />}
       />
-      <ColumnsManager boardId={boardId} initialColumns={board.columns} isAdmin={role === "ADMIN"} />
+      <div id="columns" className="scroll-mt-6">
+        <h2 className="mb-1 text-sm font-semibold text-ink">Columns</h2>
+        <p className="mb-3 text-sm text-ink-muted">Rename, reorder, add, or delete columns.</p>
+        <ColumnsManager boardId={boardId} initialColumns={board.columns} isAdmin={role === "ADMIN"} />
+      </div>
 
-      <div className="mt-10">
+      <div id="card-types" className="mt-10 scroll-mt-6">
         <CardTypesManager
           organizationId={organization.id}
           boardId={boardId}
@@ -49,11 +52,11 @@ export default async function BoardSettingsPage({
         />
       </div>
 
-      <div className="mt-10">
+      <div id="custom-fields" className="mt-10 scroll-mt-6">
         <CustomFieldsManager organizationId={organization.id} boardId={boardId} initialCardTypes={cardTypes} />
       </div>
 
-      <div className="mt-10">
+      <div id="automations" className="mt-10 scroll-mt-6">
         <AutomationsManager
           organizationId={organization.id}
           boardId={boardId}

@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ListTodo, CalendarDays, GanttChartSquare, Settings2, Columns3 } from "lucide-react";
+import { Columns3 } from "lucide-react";
 import { requireServerCaller, getOrgBySlugOrNotFound, callOrNotFound } from "@/server/caller";
 import { Board } from "@/components/board/Board";
-import { PageHeader } from "@/components/ui/page-header";
+import { BoardHeader } from "@/components/board/BoardHeader";
 import { Panel } from "@/components/ui/panel";
 
 export default async function BoardPage({
@@ -37,43 +37,8 @@ export default async function BoardPage({
   }));
 
   return (
-    <div className="flex w-full flex-1 flex-col px-6 py-10">
-      <PageHeader
-        title={board.name}
-        description={board.description}
-        actions={
-          <>
-            <Link
-              href={`/w/${orgSlug}/boards/${boardId}/backlog`}
-              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
-            >
-              <ListTodo className="h-4 w-4" />
-              Backlog
-            </Link>
-            <Link
-              href={`/w/${orgSlug}/boards/${boardId}/calendar`}
-              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
-            >
-              <CalendarDays className="h-4 w-4" />
-              Calendar
-            </Link>
-            <Link
-              href={`/w/${orgSlug}/boards/${boardId}/timeline`}
-              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
-            >
-              <GanttChartSquare className="h-4 w-4" />
-              Timeline
-            </Link>
-            <Link
-              href={`/w/${orgSlug}/boards/${boardId}/settings`}
-              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
-            >
-              <Settings2 className="h-4 w-4" />
-              Manage columns
-            </Link>
-          </>
-        }
-      />
+    <div className="flex w-full flex-1 flex-col px-4 py-8 sm:px-6 sm:py-10">
+      <BoardHeader orgSlug={orgSlug} board={board} view="board" />
 
       {columns.length === 0 ? (
         <Panel className="flex flex-col items-center gap-3 border-dashed px-6 py-14 text-center">
@@ -94,6 +59,7 @@ export default async function BoardPage({
       ) : (
         <Board
           boardId={boardId}
+          organizationId={organization.id}
           initialColumns={columns}
           cardTypes={cardTypes}
           members={members}

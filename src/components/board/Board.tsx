@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
-import { SlidersHorizontal } from "lucide-react";
+import { Rows3, Rows4, SlidersHorizontal } from "lucide-react";
 import {
   DndContext,
   DragOverlay,
@@ -17,9 +17,13 @@ import {
 } from "@dnd-kit/core";
 import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { trpc } from "@/trpc/client";
+import { cn } from "@/lib/utils";
 import { useRealtimeBoard } from "@/hooks/useRealtimeBoard";
 import { Column } from "./Column";
-import { CardPreview } from "./CardPreview";
+import { CardPreview, type CardQuickActionsContext, type Density } from "./CardPreview";
+import type { QuickAction } from "./CardQuickActions";
+import { BOARD_REFRESH_EVENT } from "./BoardHeader";
+import { parseIdList, prefKey, toggleId, usePref } from "@/lib/prefs";
 import { BoardProgressBar } from "./BoardProgressBar";
 import { BoardFilterBar, EMPTY_BOARD_FILTERS, hasActiveFilters, type BoardFilters } from "./BoardFilterBar";
 import {
@@ -39,6 +43,7 @@ import type { BoardColumn, CardTypeOption, MemberOption, LabelOption, ContactOpt
 
 export function Board({
   boardId,
+  organizationId,
   initialColumns,
   cardTypes,
   members,
@@ -46,6 +51,7 @@ export function Board({
   contacts,
 }: {
   boardId: string;
+  organizationId: string;
   initialColumns: BoardColumn[];
   cardTypes: CardTypeOption[];
   members: MemberOption[];
@@ -92,6 +98,18 @@ export function Board({
   const utils = trpc.useUtils();
   const moveCard = trpc.card.move.useMutation();
   const createCard = trpc.card.create.useMutation();
+  const updateCard = trpc.card.update.useMutation();
+  const setAssignees = trpc.card.setAssignees.useMutation();
+  const setArchived = trpc.card.setArchived.useMutation();
+  const { data: me } = trpc.user.me.useQuery();
+
+  // Per-user view preferences (roadmap 1.5): collapsed columns per board,
+  // card density per workspace.
+  const [collapsedRaw, setCollapsedRaw] = usePref(me ? prefKey(me.id, "board", boardId, "collapsed") : null);
+  const collapsed = parseIdList(collapsedRaw);
+  const toggleCollapsed = (columnId: string) => setCollapsedRaw(JSON.stringify(toggleId(collapsed, columnId)));
+  const [densityRaw, setDensityRaw] = usePref(me ? prefKey(me.id, "org", organizationId, "density") : null);
+  const density: Density = densityRaw === "compact" ? "compact" : "comfortable";
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -171,6 +189,19 @@ export function Board({
   }
 
   useRealtimeBoard(boardId, refreshBoard);
+
+  // "New task" in the board header creates the card outside this
+  // component; refresh as soon as it exists rather than waiting for the
+  // realtime echo. Ref kept current in an effect (same as useRealtimeBoard).
+  const refreshRef = useRef(refreshBoard);
+  useEffect(() => {
+    refreshRef.current = refreshBoard;
+  });
+  useEffect(() => {
+    const onRefresh = () => void refreshRef.current();
+    window.addEventListener(BOARD_REFRESH_EVENT, onRefresh);
+    return () => window.removeEventListener(BOARD_REFRESH_EVENT, onRefresh);
+  }, []);
 
   function handleDragStart(event: DragStartEvent) {
     setActiveCardId(String(event.active.id));
@@ -281,6 +312,98 @@ export function Board({
     );
   }
 
+  // Card "⋯" menu (roadmap 1.6). Same optimistic pattern as drag-and-drop:
+  // update locally, roll back with an explanation if the server refuses.
+  function handleQuickAction(cardId: string, action: QuickAction) {
+    if (isTempId(cardId)) return;
+    const sourceColumn = columns.find((col) => col.cards.some((c) => c.id === cardId));
+    const card = sourceColumn?.cards.find((c) => c.id === cardId);
+    if (!sourceColumn || !card) return;
+    const snapshot = columns;
+    const fail = (err: { message: string; data?: { code?: string } | null }, fallback: string) => {
+      setColumns(snapshot);
+      const code = err.data?.code;
+      toast(code === "PRECONDITION_FAILED" || code === "FORBIDDEN" || code === "BAD_REQUEST" ? err.message : fallback, "error");
+    };
+
+    switch (action.kind) {
+      case "priority": {
+        setColumns((prev) =>
+          prev.map((col) => ({
+            ...col,
+            cards: col.cards.map((c) => (c.id === cardId ? { ...c, priority: action.priority } : c)),
+          })),
+        );
+        beginMutation();
+        updateCard.mutate(
+          { cardId, priority: action.priority },
+          { onError: (err) => fail(err, "Couldn't change the priority."), onSettled: endMutation },
+        );
+        return;
+      }
+      case "assign-me": {
+        if (!me) return;
+        const others = card.assignees
+          .filter((a) => a.user?.id !== me.id)
+          .map((a) => (a.user ? { userId: a.user.id } : { contactId: a.contact!.id }));
+        const next = action.assign ? [...others, { userId: me.id }] : others;
+        beginMutation();
+        setAssignees.mutate(
+          { cardId, assignees: next },
+          { onError: (err) => fail(err, "Couldn't update the assignees."), onSettled: endMutation },
+        );
+        return;
+      }
+      case "move": {
+        const target = columns.find((c) => c.id === action.columnId);
+        if (!target || target.id === sourceColumn.id) return;
+        if (target.requiresApproval && !card.approvedAt) {
+          toast(`"${card.title}" needs sign-off before it can go into ${target.name}.`, "error");
+          return;
+        }
+        // Appended at the bottom of the target column.
+        const ordered = groupCardsByBand(target.cards, bands, groupBy);
+        const before = ordered[ordered.length - 1]?.position ?? null;
+        setColumns((prev) =>
+          prev.map((col) => {
+            if (col.id === sourceColumn.id) return { ...col, cards: col.cards.filter((c) => c.id !== cardId) };
+            if (col.id === target.id) return { ...col, cards: [...col.cards, { ...card, columnId: target.id }] };
+            return col;
+          }),
+        );
+        beginMutation();
+        moveCard.mutate(
+          { cardId, columnId: target.id, beforePosition: before, afterPosition: null },
+          { onError: (err) => fail(err, "Couldn't move the card — it's back where it was."), onSettled: endMutation },
+        );
+        return;
+      }
+      case "archive": {
+        setColumns((prev) => removeCardFromColumns(prev, cardId));
+        beginMutation();
+        setArchived.mutate(
+          { cardId, archived: true },
+          {
+            onSuccess: () => toast(`Archived "${card.title}". Restore it from board settings → Archived cards.`, "success"),
+            onError: (err) => fail(err, "Couldn't archive the card."),
+            onSettled: endMutation,
+          },
+        );
+        return;
+      }
+    }
+  }
+
+  const quickActions: CardQuickActionsContext = {
+    meId: me?.id ?? null,
+    columns: columns.map((c) => ({
+      id: c.id,
+      name: c.name,
+      blockedReason: c.requiresApproval ? "Needs sign-off: move it here after the approver signs off" : undefined,
+    })),
+    onAction: handleQuickAction,
+  };
+
   function openCard(cardId: string) {
     if (!isTempId(cardId)) setOpenCardId(cardId);
   }
@@ -333,6 +456,20 @@ export function Board({
       {/* Desktop/tablet: filters + group-by inline, same as always. */}
       <div className="mb-3 hidden flex-wrap items-start justify-between gap-2 sm:flex">
         <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} />
+        <div className="flex shrink-0 items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setDensityRaw(density === "compact" ? null : "compact")}
+          aria-pressed={density === "compact"}
+          title="Show cards in a denser layout"
+          className={cn(
+            "flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-sm hover:bg-subtle",
+            density === "compact" ? "border-accent/50 bg-subtle text-ink" : "border-line text-ink-muted hover:text-ink",
+          )}
+        >
+          {density === "compact" ? <Rows4 className="h-4 w-4" /> : <Rows3 className="h-4 w-4" />}
+          Compact
+        </button>
         <label className="flex shrink-0 items-center gap-1.5 text-sm text-ink-muted">
           Group by
           <Select
@@ -346,6 +483,7 @@ export function Board({
             <option value="type">Type</option>
           </Select>
         </label>
+        </div>
       </div>
 
       {/* Mobile: filters/group-by collapse behind one button instead of
@@ -381,6 +519,15 @@ export function Board({
             </div>
             <div className="flex flex-col items-start gap-3">
               <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} />
+              <label className="flex w-full items-center justify-between gap-1.5 border-t border-line pt-3 text-sm text-ink">
+                Compact cards
+                <input
+                  type="checkbox"
+                  checked={density === "compact"}
+                  onChange={(e) => setDensityRaw(e.target.checked ? "compact" : null)}
+                  className="h-4 w-4 accent-[var(--color-accent)]"
+                />
+              </label>
               <label className="flex w-full items-center justify-between gap-1.5 border-t border-line pt-3 text-sm text-ink">
                 Group by
                 <Select
@@ -419,6 +566,11 @@ export function Board({
               onOpenCard={openCard}
               onAddCard={handleAddCard}
               highlighted={highlightedColumnId === column.id}
+              collapsed={collapsed.includes(column.id)}
+              onToggleCollapse={me ? () => toggleCollapsed(column.id) : undefined}
+              density={density}
+              quickActions={quickActions}
+              filtered={hasActiveFilters(filters)}
             />
           ))}
         </div>
@@ -428,9 +580,10 @@ export function Board({
             // Lifted look while dragging: tilt + deeper shadow.
             <div className="rotate-[1.5deg] rounded-md shadow-xl ring-1 ring-accent/30">
               <CardPreview
-              card={activeCard}
-              isDoneColumn={activeCardColumn?.isDoneColumn ?? false}
+                card={activeCard}
+                isDoneColumn={activeCardColumn?.isDoneColumn ?? false}
                 onOpen={() => {}}
+                density={density}
               />
             </div>
           ) : null}
