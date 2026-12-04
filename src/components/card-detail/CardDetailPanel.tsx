@@ -30,6 +30,7 @@ import {
 } from "@/lib/optimistic";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { AssigneePicker } from "./AssigneePicker";
+import { LabelPicker } from "./LabelPicker";
 import { parseIdList, prefKey, toggleId, usePref } from "@/lib/prefs";
 import { CustomFieldsSection } from "./CustomFieldsSection";
 import { MentionInput } from "./MentionInput";
@@ -879,35 +880,18 @@ export function CardDetailPanel({
               <Tag className="h-3.5 w-3.5" />
               Labels
             </Label>
-            <div className="flex flex-wrap gap-1.5">
-              {labels.map((label) => {
-                const selected = labelsDraft.includes(label.id);
-                return (
-                  <button
-                    key={label.id}
-                    type="button"
-                    onClick={() => {
-                      const next = selected
-                        ? labelsDraft.filter((id) => id !== label.id)
-                        : [...labelsDraft, label.id];
-                      setLabelsDraft(next);
-                      setLabels.mutate({ cardId, labelIds: next });
-                    }}
-                    className="rounded px-2 py-1 text-xs font-medium transition-opacity"
-                    style={{
-                      backgroundColor: label.color,
-                      color: "white",
-                      opacity: selected ? 1 : 0.35,
-                    }}
-                  >
-                    {label.name}
-                  </button>
-                );
-              })}
-              {labels.length === 0 && (
-                <p className="text-xs text-ink-muted">No labels yet.</p>
-              )}
-            </div>
+            <LabelPicker
+              organizationId={card.organizationId}
+              boardId={card.boardId}
+              initialLabels={labels}
+              value={labelsDraft}
+              readOnly={readOnly}
+              isAdmin={isAdmin}
+              onChange={(next) => {
+                setLabelsDraft(next);
+                setLabels.mutate({ cardId, labelIds: next });
+              }}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3 text-sm">
