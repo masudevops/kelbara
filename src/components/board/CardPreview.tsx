@@ -157,7 +157,7 @@ export function CardPreview({
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-muted">
           <span
             className="flex items-center gap-1 font-medium"
-            style={{ color: priority.color }}
+            style={{ color: priority.text }}
           >
             <Flag className="h-3 w-3" />
             {priority.label}

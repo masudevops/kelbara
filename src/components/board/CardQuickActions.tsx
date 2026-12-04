@@ -154,7 +154,7 @@ export function CardQuickActions({
             <Heading>Priority</Heading>
             {(Object.keys(PRIORITY_META) as Priority[]).map((p) => (
               <Item key={p} onSelect={() => select({ kind: "priority", priority: p })}>
-                <Flag className="h-3.5 w-3.5" style={{ color: PRIORITY_META[p].color }} />
+                <Flag className="h-3.5 w-3.5" style={{ color: PRIORITY_META[p].text }} />
                 <span className="flex-1">{PRIORITY_META[p].label}</span>
                 {p === priority && <Check className="h-3.5 w-3.5 text-accent" aria-label="current" />}
               </Item>

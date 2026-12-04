@@ -187,7 +187,7 @@ export function MyWorkView({
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-3 text-xs">
-                  <span className="flex items-center gap-1 font-medium" style={{ color: priority.color }}>
+                  <span className="flex items-center gap-1 font-medium" style={{ color: priority.text }}>
                     {priority.label}
                   </span>
                   {card.dueDate && (

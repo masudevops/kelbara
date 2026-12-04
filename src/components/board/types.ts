@@ -50,12 +50,14 @@ export type MemberOption = {
 export type LabelOption = { id: string; name: string; color: string };
 export type ContactOption = { id: string; name: string; email: string | null; phone: string | null };
 
+/// `color`: fill colour (bars, badge tints). `text`: theme-aware text and
+/// icon colour with AA contrast in light and dark mode (globals.css).
 export const PRIORITY_META: Record<
   BoardCard["priority"],
-  { label: string; color: string }
+  { label: string; color: string; text: string }
 > = {
-  LOW: { label: "Low", color: "#55707D" },
-  MEDIUM: { label: "Medium", color: "#1D5C8A" },
-  HIGH: { label: "High", color: "#D98324" },
-  URGENT: { label: "Urgent", color: "#C1440E" },
+  LOW: { label: "Low", color: "#55707D", text: "var(--priority-low)" },
+  MEDIUM: { label: "Medium", color: "#1D5C8A", text: "var(--priority-medium)" },
+  HIGH: { label: "High", color: "#D98324", text: "var(--priority-high)" },
+  URGENT: { label: "Urgent", color: "#C1440E", text: "var(--priority-urgent)" },
 };

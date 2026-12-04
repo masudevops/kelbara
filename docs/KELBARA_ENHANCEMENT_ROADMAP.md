@@ -89,8 +89,8 @@ DB-touching step below runs **locally only** until explicitly approved.
 | 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None; cron SQL functions changed | ✅ released: PR #14 (`10a36af`); SQL functions applied to production 2026-12-04 |
 | 2 | PR 1 Dashboard | `feat/phase1-dashboard` | 1.2 | None | ✅ released: PR #15 (`382c7a5`) |
 | 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 | None | ✅ released: PR #17 (`4d4bbce`) |
-| 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | 🔄 PR open (N1) |
-| 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | ⬜ |
+| 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ✅ released: PR #23 (`606a140`) |
+| 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | 🔄 PR open (P1) |
 | 6 | Migration batch (design → approval → local → prod) | `feat/schema-batch-1` | M1–M8 below | Additive | ⬜ design |
 
 ### F1 — PR #12 (`feat/template-signoff`) readiness
@@ -329,13 +329,11 @@ logged in `~/kelbara-backups/prod-operations.log`):
 **Resolved finding (A-env):** `.env.local` has no `DATABASE_URL`; the
 production app uses Vercel's copy. The guarded migrate commands handle it (#16).
 
-**Blocked: production QA account.** `qa:account:prod` needs
-`SUPABASE_SECRET_KEY` in `.env.local`, which isn't set (the app doesn't
-use it). The alternatives were rejected: signup would email an
-undeliverable address and hurt the free plan's email reputation, and
-writing `auth.users` directly bypasses Supabase Auth. Until the key is
-added, post-deploy checks stay unauthenticated (status, public pages,
-client errors).
+**Production QA (live since 2026-12-04):** `qa:account:prod` provisioned
+`qa-admin@` / `qa-member@kelbara.test` and the isolated "Kelbara QA"
+workspace (5 boards, one per template). `qa:smoke:prod` passes 17/17
+(admin + member) and runs after every deploy. Re-runs are idempotent and
+leave no data behind.
 
 **Production verification:** `npm run qa:smoke:prod` signs in as the
 dedicated QA account, refuses to act outside the "Kelbara QA" workspace,
@@ -367,6 +365,17 @@ dark mode, phone drawer, 0 console errors.
 
 Known: pinned and recent boards are per device (localStorage). Server-side
 favourites would be a later additive table.
+
+### P1 — PR 4 Task detail panel (`feat/phase1-task-panel`)
+
+See 1.7. `card.byId` / `listByBoard` include the card's column (name and
+done flag) for the status line. Browser-verified: status line, picker
+search + Enter + Backspace, section collapse persisting across reload,
+Activity collapsed by default, dark-mode priority contrast, phone (no
+overflow), 0 console errors.
+
+Known: on archived cards the section toggles sit inside the read-only
+fieldset, so they can't be toggled there.
 
 ### S3 / M8 — Board-level access control (design only — not implemented)
 
@@ -435,7 +444,7 @@ DB = database impact (None / Additive migration / Data backfill).
 | 1.5 | Kanban improvements | ✅ | 280px columns; header stays visible while the card list scrolls (`max-h` + inner scroll, sm+); name truncation + tooltip; collapsible columns (still drop targets); empty-column states (incl. filtered / sign-off); compact density toggle. Prefs per user (`src/lib/prefs.ts`): collapse per board, density per workspace | 1.4 | None | ✅ B1 |
 | 1.5a | Progress bar accuracy (A2) | ✅ | Done segments green, open segments alternating neutral, label "N of M done · P%" (or "no Done column") | — | None | ✅ B1 |
 | 1.6 | Card redesign | ✅ v1 | Overdue badge with text, attachment count, "⋯" quick actions (priority, assign/unassign me, move to column with sign-off gate, archive), compact variant. Task ID after 2.2; board-level metadata config later | 2.2 | None (v1) | ✅ B1 |
-| 1.7 | Task detail panel | 🟡 all listed fields exist in one long panel | Header w/ status (column) select + "More" menu (delete behind confirm, archive); primary properties grid; searchable member picker replacing pill list; collapsible sections; blocked reason/blocking card/blocked-since (since = latest CARD_BLOCKED audit row, no migration) | — | None | ⬜ |
+| 1.7 | Task detail panel | ✅ v1 | Status line (parent link, column, type, priority, blocked + since, sign-off); searchable assignee picker (keyboard); date clear buttons; collapsible Attachments / Checklist (n/m) / Comments (n) / Activity (collapsed by default), per-user; theme-aware AA priority colours everywhere (`PRIORITY_META.text`); archive/restore and read-only from S2. Owner/collaborators wait for 2.4 | 2.4 | None | ✅ P1 |
 
 ### Phase 2 — Core PM capabilities (P2)
 

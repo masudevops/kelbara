@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
+import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, ChevronDown, CornerLeftUp, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -29,6 +29,8 @@ import {
   tempId,
 } from "@/lib/optimistic";
 import { AttachmentsSection } from "./AttachmentsSection";
+import { AssigneePicker } from "./AssigneePicker";
+import { parseIdList, prefKey, toggleId, usePref } from "@/lib/prefs";
 import { CustomFieldsSection } from "./CustomFieldsSection";
 import { MentionInput } from "./MentionInput";
 import { decodeMentions, encodeMentions, splitMentions, type MentionTarget } from "@/lib/mentions";
@@ -95,6 +97,39 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   );
 }
 
+/// Header of a collapsible secondary section. The section element carries
+/// `data-collapsed`; everything after this header is hidden by CSS, so
+/// section bodies don't need restructuring.
+function SectionToggle({
+  icon: Icon,
+  label,
+  collapsed,
+  onToggle,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  label: React.ReactNode;
+  collapsed: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={!collapsed}
+      className="mb-2 flex w-full items-center gap-1.5 border-b border-line pb-1.5 text-left hover:text-ink"
+    >
+      <Icon className="h-3.5 w-3.5 text-ink-muted" />
+      <SectionLabel>{label}</SectionLabel>
+      <ChevronDown
+        className={cn("ml-auto h-3.5 w-3.5 text-ink-muted transition-transform", collapsed && "-rotate-90")}
+      />
+    </button>
+  );
+}
+
+const COLLAPSIBLE_BODY = "data-[collapsed=true]:[&>*:not(:first-child)]:hidden";
+const DEFAULT_COLLAPSED = ["activity"];
+
 export function CardDetailPanel({
   cardId,
   cardTypes,
@@ -135,6 +170,13 @@ export function CardDetailPanel({
   const { data: comments } = trpc.comment.list.useQuery({ cardId });
   const { data: auditLog } = trpc.auditLog.listByCard.useQuery({ cardId });
   const { data: me } = trpc.user.me.useQuery();
+  // Collapsed secondary sections, per user (this browser).
+  const [collapsedRaw, setCollapsedRaw] = usePref(me ? prefKey(me.id, "card-panel", "collapsed") : null);
+  const collapsedSections = collapsedRaw === null ? DEFAULT_COLLAPSED : parseIdList(collapsedRaw);
+  const sectionProps = (key: string) => ({
+    collapsed: collapsedSections.includes(key),
+    onToggle: () => setCollapsedRaw(JSON.stringify(toggleId(collapsedSections, key))),
+  });
   const { data: boardCards } = trpc.card.listByBoard.useQuery(
     { boardId: card?.boardId ?? "" },
     { enabled: !!card },
@@ -479,6 +521,58 @@ export function CardDetailPanel({
             </div>
           </div>
 
+          {/* Status line: where the task is and what's holding it. */}
+          <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+            {card.parent && onOpenCard && (
+              <button
+                type="button"
+                onClick={() => onOpenCard(card.parent!.id)}
+                className="flex max-w-full items-center gap-1 rounded px-1 text-ink-muted hover:text-accent"
+                title="Open the parent task"
+              >
+                <CornerLeftUp className="h-3 w-3 shrink-0" />
+                <span className="truncate">{card.parent.title}</span>
+                {card.parent.archivedAt && " (archived)"}
+              </button>
+            )}
+            <span
+              className={cn(
+                "rounded px-1.5 py-0.5 font-medium",
+                card.column.isDoneColumn
+                  ? "bg-[#0F7A5C]/10 text-success dark:bg-[#3FBF95]/22"
+                  : "bg-subtle text-ink",
+              )}
+            >
+              {card.column.name}
+            </span>
+            {card.cardType && (
+              <span className="flex items-center gap-1 rounded bg-subtle px-1.5 py-0.5 text-ink-muted">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: card.cardType.color }} />
+                {card.cardType.name}
+              </span>
+            )}
+            <span className="rounded bg-subtle px-1.5 py-0.5 font-medium" style={{ color: PRIORITY_META[card.priority].text }}>
+              {PRIORITY_META[card.priority].label}
+            </span>
+            {card.isBlocked && (
+              <span className="rounded bg-[#C1440E]/10 px-1.5 py-0.5 font-medium text-danger dark:bg-[#E8703A]/22">
+                Blocked{card.blockedSince ? ` · ${timeAgo(card.blockedSince)}` : ""}
+              </span>
+            )}
+            {card.approverId && (
+              <span
+                className={cn(
+                  "rounded px-1.5 py-0.5 font-medium",
+                  card.approvedAt
+                    ? "bg-[#0F7A5C]/10 text-success dark:bg-[#3FBF95]/22"
+                    : "bg-[#6554C0]/10 text-violet dark:bg-[#8777D9]/22",
+                )}
+              >
+                {card.approvedAt ? "Signed off" : "Awaiting sign-off"}
+              </span>
+            )}
+          </div>
+
           {card.archivedAt && (
             <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-ink-muted">
               <span>Archived {timeAgo(card.archivedAt)}. It&apos;s read-only until restored.</span>
@@ -561,7 +655,7 @@ export function CardDetailPanel({
                     priority: e.target.value as (typeof PRIORITIES)[number],
                   })
                 }
-                style={{ color: PRIORITY_META[card.priority].color }}
+                style={{ color: PRIORITY_META[card.priority].text }}
               >
                 {PRIORITIES.map((p) => (
                   <option key={p} value={p}>
@@ -576,16 +670,28 @@ export function CardDetailPanel({
                 <Calendar className="h-3.5 w-3.5" />
                 Start date
               </Label>
-              <Input
-                type="date"
-                value={formatDateInput(card.startDate)}
-                onChange={(e) =>
-                  updateCard.mutate({
-                    cardId,
-                    startDate: e.target.value ? new Date(e.target.value).toISOString() : null,
-                  })
-                }
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  type="date"
+                  value={formatDateInput(card.startDate)}
+                  onChange={(e) =>
+                    updateCard.mutate({
+                      cardId,
+                      startDate: e.target.value ? new Date(e.target.value).toISOString() : null,
+                    })
+                  }
+                />
+                {card.startDate && (
+                  <button
+                    type="button"
+                    onClick={() => updateCard.mutate({ cardId, startDate: null })}
+                    aria-label="Clear start date"
+                    className="shrink-0 rounded p-1.5 text-ink-muted hover:bg-subtle hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
 
             <div>
@@ -593,16 +699,28 @@ export function CardDetailPanel({
                 <Calendar className="h-3.5 w-3.5" />
                 Due date
               </Label>
-              <Input
-                type="date"
-                value={formatDateInput(card.dueDate)}
-                onChange={(e) =>
-                  updateCard.mutate({
-                    cardId,
-                    dueDate: e.target.value ? new Date(e.target.value).toISOString() : null,
-                  })
-                }
-              />
+              <div className="flex items-center gap-1">
+                <Input
+                  type="date"
+                  value={formatDateInput(card.dueDate)}
+                  onChange={(e) =>
+                    updateCard.mutate({
+                      cardId,
+                      dueDate: e.target.value ? new Date(e.target.value).toISOString() : null,
+                    })
+                  }
+                />
+                {card.dueDate && (
+                  <button
+                    type="button"
+                    onClick={() => updateCard.mutate({ cardId, dueDate: null })}
+                    aria-label="Clear due date"
+                    className="shrink-0 rounded p-1.5 text-ink-muted hover:bg-subtle hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -612,59 +730,16 @@ export function CardDetailPanel({
               <User className="h-3.5 w-3.5" />
               Assignees
             </Label>
-            <div className="flex flex-wrap gap-1.5">
-              {members.map((m) => {
-                const selected = assigneesDraft.some((a) => a.userId === m.userId);
-                return (
-                  <button
-                    key={m.userId}
-                    type="button"
-                    onClick={() => {
-                      const next = selected
-                        ? assigneesDraft.filter((a) => a.userId !== m.userId)
-                        : [...assigneesDraft, { userId: m.userId }];
-                      setAssigneesDraft(next);
-                      setAssignees.mutate({ cardId, assignees: next });
-                    }}
-                    className={cn(
-                      "rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
-                      selected
-                        ? "border-accent bg-[#1D5C8A]/10 text-accent dark:bg-[#5FB4E0]/22"
-                        : "border-line text-ink-muted hover:border-accent/50",
-                    )}
-                  >
-                    {memberLabel(m)}
-                  </button>
-                );
-              })}
-              {contacts.map((c) => {
-                const selected = assigneesDraft.some((a) => a.contactId === c.id);
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      const next = selected
-                        ? assigneesDraft.filter((a) => a.contactId !== c.id)
-                        : [...assigneesDraft, { contactId: c.id }];
-                      setAssigneesDraft(next);
-                      setAssignees.mutate({ cardId, assignees: next });
-                    }}
-                    className={cn(
-                      "rounded-full border border-dashed px-2.5 py-1 text-xs font-medium transition-colors",
-                      selected
-                        ? "border-accent bg-[#1D5C8A]/10 text-accent dark:bg-[#5FB4E0]/22"
-                        : "border-line text-ink-muted hover:border-accent/50",
-                    )}
-                  >
-                    {c.name} (contact)
-                  </button>
-                );
-              })}
-              {members.length === 0 && contacts.length === 0 && (
-                <p className="text-xs text-ink-muted">No members yet.</p>
-              )}
-            </div>
+            <AssigneePicker
+              members={members}
+              contacts={contacts}
+              value={assigneesDraft}
+              disabled={isArchived}
+              onChange={(next) => {
+                setAssigneesDraft(next);
+                setAssignees.mutate({ cardId, assignees: next });
+              }}
+            />
           </div>
 
           {/* Blocked */}
@@ -882,11 +957,12 @@ export function CardDetailPanel({
 
         {/* ---------- Collaboration ---------- */}
         <div className="mt-5 space-y-5 border-t border-line px-6 py-5">
-          <fieldset disabled={isArchived}>
-            <div className="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5">
-              <Paperclip className="h-3.5 w-3.5 text-ink-muted" />
-              <SectionLabel>Attachments</SectionLabel>
-            </div>
+          <fieldset
+            disabled={isArchived}
+            data-collapsed={collapsedSections.includes("attachments")}
+            className={COLLAPSIBLE_BODY}
+          >
+            <SectionToggle icon={Paperclip} label="Attachments" {...sectionProps("attachments")} />
             <AttachmentsSection cardId={cardId} organizationId={card.organizationId} />
           </fieldset>
 
@@ -926,11 +1002,12 @@ export function CardDetailPanel({
 
           <fieldset disabled={isArchived} className="space-y-5">
           {/* Checklist */}
-          <div>
-            <div className="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5">
-              <ListChecks className="h-3.5 w-3.5 text-ink-muted" />
-              <SectionLabel>Checklist</SectionLabel>
-            </div>
+          <div data-collapsed={collapsedSections.includes("checklist")} className={COLLAPSIBLE_BODY}>
+            <SectionToggle
+              icon={ListChecks}
+              label={`Checklist${card.checklistItems.length ? ` (${card.checklistItems.filter((i) => i.isDone).length}/${card.checklistItems.length})` : ""}`}
+              {...sectionProps("checklist")}
+            />
             <div className="space-y-1">
               {card.checklistItems.map((item) => (
                 <div key={item.id} className={cn("group flex items-center gap-2", isTempId(item.id) && "opacity-60")}>
@@ -976,11 +1053,12 @@ export function CardDetailPanel({
           </div>
 
           {/* Comments */}
-          <div>
-            <div className="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5">
-              <MessageSquare className="h-3.5 w-3.5 text-ink-muted" />
-              <SectionLabel>Comments</SectionLabel>
-            </div>
+          <div data-collapsed={collapsedSections.includes("comments")} className={COLLAPSIBLE_BODY}>
+            <SectionToggle
+              icon={MessageSquare}
+              label={`Comments${comments?.length ? ` (${comments.length})` : ""}`}
+              {...sectionProps("comments")}
+            />
             <div className="space-y-3">
               {comments?.map((comment) => {
                 const isPending = isTempId(comment.id);
@@ -1108,11 +1186,8 @@ export function CardDetailPanel({
           </fieldset>
 
           {/* Activity */}
-          <div>
-            <div className="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5">
-              <History className="h-3.5 w-3.5 text-ink-muted" />
-              <SectionLabel>Activity</SectionLabel>
-            </div>
+          <div data-collapsed={collapsedSections.includes("activity")} className={COLLAPSIBLE_BODY}>
+            <SectionToggle icon={History} label="Activity" {...sectionProps("activity")} />
             {auditLog ? (
               <div className="space-y-2">
                 {auditLog.map((entry) => (
