@@ -29,6 +29,7 @@ export async function seedBuiltInTemplates(db: Prisma.TransactionClient, organiz
             position: i,
             isDoneColumn: col.isDoneColumn ?? false,
             isBlockedColumn: col.isBlockedColumn ?? false,
+            requiresApproval: col.requiresApproval ?? false,
           })),
         },
         cardTypes: {
@@ -75,6 +76,7 @@ export async function applyWorkflowTemplate(
         position: positions[i],
         isDoneColumn: col.isDoneColumn,
         isBlockedColumn: col.isBlockedColumn,
+        requiresApproval: col.requiresApproval,
       })),
     });
   }
@@ -129,6 +131,7 @@ export async function saveBoardAsTemplate(
           position: i,
           isDoneColumn: col.isDoneColumn,
           isBlockedColumn: col.isBlockedColumn,
+          requiresApproval: col.requiresApproval,
         })),
       },
       cardTypes: {

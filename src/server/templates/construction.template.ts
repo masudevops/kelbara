@@ -10,7 +10,8 @@ export const constructionTemplate: BoardTemplate = {
     { name: "In Progress" },
     { name: "Blocked / Waiting on Inspection", isBlockedColumn: true },
     { name: "Punch List" },
-    { name: "Complete", isDoneColumn: true },
+    // Punch List -> inspection sign-off -> Complete, out of the box.
+    { name: "Complete", isDoneColumn: true, requiresApproval: true },
   ],
   cardTypes: [
     { name: "Task", color: "#6B7280", isDefault: true },

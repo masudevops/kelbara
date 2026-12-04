@@ -432,6 +432,8 @@ model WorkflowTemplateColumn {
   position        Int
   isDoneColumn    Boolean @default(false) @map("is_done_column")
   isBlockedColumn Boolean @default(false) @map("is_blocked_column")
+  /// Sign-off gate (Epic 16), carried onto boards created from the template.
+  requiresApproval Boolean @default(false) @map("requires_approval")
 
   template WorkflowTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
