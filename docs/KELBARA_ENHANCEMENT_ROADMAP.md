@@ -91,6 +91,7 @@ DB-touching step below runs **locally only** until explicitly approved.
 | 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 | None | ✅ released: PR #17 (`4d4bbce`) |
 | 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ✅ released: PR #23 (`606a140`) |
 | 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | 🔄 PR open (P1) |
+| 5b | Board-level authorization | `feat/board-access` | S3/M8: visibility, board roles, RLS, storage, UI | Additive + reviewed backfill | ✅ released: #25, #26 (hotfix), #27 |
 | 6 | Migration batch (design → approval → local → prod) | `feat/schema-batch-1` | M1–M8 below | Additive | ⬜ design |
 
 ### F1 — PR #12 (`feat/template-signoff`) readiness
@@ -328,6 +329,16 @@ logged in `~/kelbara-backups/prod-operations.log`):
 
 **Resolved finding (A-env):** `.env.local` has no `DATABASE_URL`; the
 production app uses Vercel's copy. The guarded migrate commands handle it (#16).
+
+| 2026-12-04 | #25 | `69e2833` | Board access expand phase (M8a): verified backup → expand migration → backfill (144 rows, all checks) | ✅ smoke 17/17 |
+| 2026-12-04 | #26 | `1aee916` | **Security hotfix**: cross-workspace self-promotion via `membership.updateRole` (critical, pre-existing; never exploited) | ✅ smoke 17/17 |
+| 2026-12-04 | #27 | `43a866a` | Board-level authorization (M8b): 4 migrations, 013/011/012/014 SQL (all 8 functions identical to local), app + UI, review fixes | ✅ smoke 24/24 incl. restricted boards |
+
+**Board access in production (2026-12-04):** backup `production-…18-53-23` (verified, 862 rows); backfill
+re-validation 0 rows; contract, audit, hardening and guard migrations applied, data preserved; access
+policies applied in one transaction; the old app was verified under the new policies (17/17) before merge; after
+merge, QA provisioned a restricted board and a no-access member, and the smoke passed 24/24. All 14
+customer boards remain WORKSPACE and there are no customer board roles, so effective permissions are unchanged.
 
 **Production QA (live since 2026-12-04):** `qa:account:prod` provisioned
 `qa-admin@` / `qa-member@kelbara.test` and the isolated "Kelbara QA"
