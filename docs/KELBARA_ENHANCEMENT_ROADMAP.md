@@ -377,6 +377,44 @@ overflow), 0 console errors.
 Known: on archived cards the section toggles sit inside the read-only
 fieldset, so they can't be toggled there.
 
+### Bug backlog
+
+| ID | Reported | Priority | Bug | Expected | Plan | Status |
+|---|---|---|---|---|---|---|
+| BUG-1 | 2026-12-04 (owner) | Medium | Task panel shows "Labels · No labels yet" with no way to create or assign labels | Users with edit access can create, select, assign and remove labels from the task panel | Next cycle after board access: a searchable label picker in the panel (reuse `label.create` / `card.setLabels`; create-inline when no match; editors only on restricted boards) | ⬜ queued |
+
+### M8a — Board access, expand phase (`feat/board-access-expand`)
+
+Architecture validation (owner requirement 3): denormalized `board_id` is
+needed. Without it, child-table RLS would need a per-row subquery into
+`cards` (nested RLS, unindexable; `card_labels` already works that way).
+With it, every policy stays a single-table `board_id = any(readable set)`
+check backed by an index. Scope: comments, checklist_items, attachments,
+card_assignees, custom_field_values, card_labels, audit_logs,
+notifications, automation_runs (from the card) and custom_field_definitions
+(from the card type, so field names don't leak).
+
+Integrity is enforced in the database, not trusted from clients:
+- BEFORE INSERT/UPDATE triggers derive `board_id` from the parent on every
+  write (overriding any supplied value) and reject a workspace mismatch.
+- Cards' and card types' `board_id` and `organization_id` are immutable
+  (trigger).
+- These are triggers rather than composite foreign keys, because Prisma
+  doesn't model the latter and would try to drop them.
+- `board_members` has RLS enabled with no policy (deny-all) until the
+  policies ship.
+
+Backfill `prisma/backfills/2026-12-board-ids.sql` (+ `.check.sql`): only
+`UPDATE … SET board_id … WHERE board_id IS NULL`; 11 integrity pre-checks
+(stop on any inconsistency), 20 post-checks (no NULLs, no mismatches), one
+transaction, data-preservation check. Non-interactive approval is bound to
+the files' checksum (`backfill-sql:2026-12-board-ids@<sha12>`). Locally:
+208 rows filled, second run 0 (repeatable). Concurrent writes during the
+backfill are covered by the triggers.
+
+Release sequence: verified backup → expand migration → backfill → merge
+(this PR) → contract migration (NOT NULL) + policies + app (M8b).
+
 ### S3 / M8 — Board-level access control (design only — not implemented)
 
 - `Board.visibility` enum `WORKSPACE` (default; **every existing board**,

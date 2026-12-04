@@ -12,6 +12,19 @@ datasource db {
 // ENUMS
 // ------------------------------------------------------------
 
+/// Board access (roadmap S3/M8). WORKSPACE: every workspace member, as
+/// before. RESTRICTED: only board members (BoardMember) and workspace admins.
+enum BoardVisibility {
+  WORKSPACE
+  RESTRICTED
+}
+
+enum BoardRole {
+  VIEWER
+  EDITOR
+  MANAGER
+}
+
 enum MembershipRole {
   ADMIN
   MEMBER
@@ -109,24 +122,25 @@ model Organization {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  memberships    Membership[]
-  boards         Board[]
-  columns        Column[]
-  cards          Card[]
-  cardTypes      CardType[]
-  labels         Label[]
-  comments       Comment[]
-  checklistItems ChecklistItem[]
-  auditLogs      AuditLog[]
-  moduleSettings WorkspaceModuleSetting[]
-  invites        Invite[]
-  contacts       Contact[]
-  attachments    Attachment[]
-  notifications  Notification[]
-  automations    Automation[]
-  automationRuns AutomationRun[]
-  workflowTemplates WorkflowTemplate[]
-  cardAssignees  CardAssignee[]
+  boardMembers           BoardMember[]
+  memberships            Membership[]
+  boards                 Board[]
+  columns                Column[]
+  cards                  Card[]
+  cardTypes              CardType[]
+  labels                 Label[]
+  comments               Comment[]
+  checklistItems         ChecklistItem[]
+  auditLogs              AuditLog[]
+  moduleSettings         WorkspaceModuleSetting[]
+  invites                Invite[]
+  contacts               Contact[]
+  attachments            Attachment[]
+  notifications          Notification[]
+  automations            Automation[]
+  automationRuns         AutomationRun[]
+  workflowTemplates      WorkflowTemplate[]
+  cardAssignees          CardAssignee[]
   customFieldDefinitions CustomFieldDefinition[]
   customFieldValues      CustomFieldValue[]
 
@@ -143,21 +157,22 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  boardMemberships   BoardMember[]
   memberships        Membership[]
   /// Legacy single-assignee relation — Card.assigneeId is no longer
   /// written to, kept only until existing rows are backfilled and this
   /// column is dropped in a follow-up. See cardAssignments for the
   /// current multi-assignee relation.
-  assignedCards      Card[]          @relation("CardAssignee")
-  cardsToApprove     Card[]          @relation("CardApprover")
-  automationTargets  Automation[]    @relation("AutomationActionUser")
+  assignedCards      Card[]             @relation("CardAssignee")
+  cardsToApprove     Card[]             @relation("CardApprover")
+  automationTargets  Automation[]       @relation("AutomationActionUser")
   cardAssignments    CardAssignee[]
   comments           Comment[]
-  auditLogs          AuditLog[]      @relation("AuditActor")
-  checklistItems     ChecklistItem[] @relation("ChecklistCompletedBy")
+  auditLogs          AuditLog[]         @relation("AuditActor")
+  checklistItems     ChecklistItem[]    @relation("ChecklistCompletedBy")
   attachments        Attachment[]
-  notifications      Notification[] @relation("NotificationRecipient")
-  actedNotifications Notification[] @relation("NotificationActor")
+  notifications      Notification[]     @relation("NotificationRecipient")
+  actedNotifications Notification[]     @relation("NotificationActor")
   workflowTemplates  WorkflowTemplate[]
 
   @@map("users")
@@ -214,7 +229,7 @@ model Contact {
   phone          String?
   createdAt      DateTime @default(now()) @map("created_at")
 
-  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization    Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   /// Legacy — see Card.assigneeContactId doc comment.
   assignedCards   Card[]         @relation("CardExternalAssignee")
   cardAssignments CardAssignee[]
@@ -248,26 +263,28 @@ model WorkspaceModuleSetting {
 // ------------------------------------------------------------
 
 model Board {
-  id             String    @id @default(cuid())
-  organizationId String    @map("organization_id")
-  name           String
-  description    String?
+  id               String          @id @default(cuid())
+  organizationId   String          @map("organization_id")
+  name             String
+  description      String?
   /// Legacy/historical label only (IT_DEV | CONSTRUCTION | BLANK, or
   /// null) — kept for boards created before templates became real rows.
   /// New boards set sourceTemplateId instead; this column isn't written
   /// to anymore going forward.
-  templateKey      String? @map("template_key")
+  templateKey      String?         @map("template_key")
   /// Which WorkflowTemplate this board was created from, if any.
   /// Nullable and SetNull-on-delete: a board must never disappear or
   /// break just because someone later deletes the template that seeded
   /// it — this is provenance, not a live dependency.
-  sourceTemplateId String? @map("source_template_id")
-  archivedAt     DateTime? @map("archived_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  updatedAt      DateTime  @updatedAt @map("updated_at")
+  sourceTemplateId String?         @map("source_template_id")
+  archivedAt       DateTime?       @map("archived_at")
+  visibility       BoardVisibility @default(WORKSPACE)
+  createdAt        DateTime        @default(now()) @map("created_at")
+  updatedAt        DateTime        @updatedAt @map("updated_at")
 
   organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   sourceTemplate WorkflowTemplate? @relation(fields: [sourceTemplateId], references: [id], onDelete: SetNull)
+  members        BoardMember[]
   columns        Column[]
   cards          Card[]
   automations    Automation[]
@@ -276,6 +293,27 @@ model Board {
   @@index([organizationId])
   @@index([sourceTemplateId])
   @@map("boards")
+}
+
+/// Explicit board access (roadmap S3/M8): grants a role on one board. On a
+/// RESTRICTED board these rows (plus workspace admins) are the only access.
+/// On a WORKSPACE board a row can only raise a member to MANAGER.
+model BoardMember {
+  id             String    @id @default(cuid())
+  organizationId String    @map("organization_id")
+  boardId        String    @map("board_id")
+  userId         String    @map("user_id")
+  role           BoardRole @default(EDITOR)
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  board        Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([boardId, userId])
+  @@index([userId])
+  @@index([organizationId])
+  @@map("board_members")
 }
 
 model Column {
@@ -294,10 +332,10 @@ model Column {
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  board        Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  cards        Card[]
-  automations  Automation[] @relation("AutomationTriggerColumn")
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  board             Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards             Card[]
+  automations       Automation[] @relation("AutomationTriggerColumn")
   automationTargets Automation[] @relation("AutomationActionColumn")
 
   @@index([organizationId])
@@ -321,9 +359,9 @@ model CardType {
   isDefault      Boolean  @default(false) @map("is_default")
   createdAt      DateTime @default(now()) @map("created_at")
 
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  board        Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  cards        Card[]
+  organization           Organization            @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  board                  Board                   @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  cards                  Card[]
   customFieldDefinitions CustomFieldDefinition[]
 
   @@unique([boardId, name])
@@ -337,6 +375,9 @@ model CardType {
 /// ROLLUP.
 model CustomFieldDefinition {
   id             String          @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?         @map("board_id")
   organizationId String          @map("organization_id")
   cardTypeId     String          @map("card_type_id")
   name           String
@@ -365,6 +406,7 @@ model CustomFieldDefinition {
 
   @@index([cardTypeId])
   @@index([organizationId])
+  @@index([boardId])
   @@map("custom_field_definitions")
 }
 
@@ -373,6 +415,9 @@ model CustomFieldDefinition {
 /// simple instead of a polymorphic-column mess for 3 field types.
 model CustomFieldValue {
   id                String   @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId           String?  @map("board_id")
   organizationId    String   @map("organization_id")
   cardId            String   @map("card_id")
   fieldDefinitionId String   @map("field_definition_id")
@@ -380,12 +425,13 @@ model CustomFieldValue {
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
-  organization    Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  card            Card                   @relation(fields: [cardId], references: [id], onDelete: Cascade)
-  fieldDefinition CustomFieldDefinition  @relation(fields: [fieldDefinitionId], references: [id], onDelete: Cascade)
+  organization    Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  card            Card                  @relation(fields: [cardId], references: [id], onDelete: Cascade)
+  fieldDefinition CustomFieldDefinition @relation(fields: [fieldDefinitionId], references: [id], onDelete: Cascade)
 
   @@unique([cardId, fieldDefinitionId])
   @@index([organizationId])
+  @@index([boardId])
   @@map("custom_field_values")
 }
 
@@ -422,16 +468,16 @@ model WorkflowTemplate {
 }
 
 model WorkflowTemplateColumn {
-  id              String  @id @default(cuid())
-  organizationId  String  @map("organization_id")
-  templateId      String  @map("template_id")
-  name            String
+  id               String  @id @default(cuid())
+  organizationId   String  @map("organization_id")
+  templateId       String  @map("template_id")
+  name             String
   /// Plain integer order — unlike Column.position (fractional-index,
   /// drag-reordered live), a template's column order is only ever set
   /// at save time, so there's no reorder-without-resequencing need.
-  position        Int
-  isDoneColumn    Boolean @default(false) @map("is_done_column")
-  isBlockedColumn Boolean @default(false) @map("is_blocked_column")
+  position         Int
+  isDoneColumn     Boolean @default(false) @map("is_done_column")
+  isBlockedColumn  Boolean @default(false) @map("is_blocked_column")
   /// Sign-off gate (Epic 16), carried onto boards created from the template.
   requiresApproval Boolean @default(false) @map("requires_approval")
 
@@ -542,15 +588,15 @@ model Card {
   approver        User?        @relation("CardApprover", fields: [approverId], references: [id], onDelete: SetNull)
   blocking        Card[]       @relation("CardBlockedBy")
 
-  labels         CardLabel[]
-  comments       Comment[]
-  checklistItems ChecklistItem[]
-  auditLogs      AuditLog[]
-  attachments    Attachment[]
-  notifications  Notification[]
-  assignees      CardAssignee[]
+  labels            CardLabel[]
+  comments          Comment[]
+  checklistItems    ChecklistItem[]
+  auditLogs         AuditLog[]
+  attachments       Attachment[]
+  notifications     Notification[]
+  assignees         CardAssignee[]
   customFieldValues CustomFieldValue[]
-  automationRuns AutomationRun[]
+  automationRuns    AutomationRun[]
 
   @@index([organizationId])
   @@index([boardId])
@@ -575,6 +621,9 @@ model Card {
 /// with each other.
 model CardAssignee {
   id             String   @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?  @map("board_id")
   organizationId String   @map("organization_id")
   cardId         String   @map("card_id")
   userId         String?  @map("user_id")
@@ -590,23 +639,31 @@ model CardAssignee {
   @@unique([cardId, contactId])
   @@index([organizationId])
   @@index([cardId])
+  @@index([boardId])
   @@map("card_assignees")
 }
 
 model CardLabel {
-  cardId  String @map("card_id")
-  labelId String @map("label_id")
+  cardId  String  @map("card_id")
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId String? @map("board_id")
+  labelId String  @map("label_id")
 
   card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
   label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
 
   @@id([cardId, labelId])
   @@index([labelId])
+  @@index([boardId])
   @@map("card_labels")
 }
 
 model Comment {
   id             String    @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?   @map("board_id")
   organizationId String    @map("organization_id")
   cardId         String    @map("card_id")
   authorId       String    @map("author_id")
@@ -621,11 +678,15 @@ model Comment {
 
   @@index([organizationId])
   @@index([cardId])
+  @@index([boardId])
   @@map("comments")
 }
 
 model ChecklistItem {
   id             String    @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?   @map("board_id")
   organizationId String    @map("organization_id")
   cardId         String    @map("card_id")
   text           String
@@ -641,6 +702,7 @@ model ChecklistItem {
 
   @@index([organizationId])
   @@index([cardId])
+  @@index([boardId])
   @@map("checklist_items")
 }
 
@@ -653,6 +715,9 @@ model ChecklistItem {
 /// tenant isolation off of.
 model Attachment {
   id             String   @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?  @map("board_id")
   organizationId String   @map("organization_id")
   cardId         String   @map("card_id")
   uploadedById   String   @map("uploaded_by_id")
@@ -668,6 +733,7 @@ model Attachment {
 
   @@index([organizationId])
   @@index([cardId])
+  @@index([boardId])
   @@map("attachments")
 }
 
@@ -677,6 +743,9 @@ model Attachment {
 
 model AuditLog {
   id             String      @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?     @map("board_id")
   organizationId String      @map("organization_id")
   actorId        String?     @map("actor_id") // null if system-generated
   action         AuditAction
@@ -692,6 +761,7 @@ model AuditLog {
 
   @@index([organizationId, createdAt])
   @@index([cardId])
+  @@index([boardId])
   @@map("audit_logs")
 }
 
@@ -704,6 +774,9 @@ model AuditLog {
 /// instead of them, so the two never drift into inconsistent triggers.
 model Notification {
   id             String           @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?          @map("board_id")
   organizationId String           @map("organization_id")
   userId         String           @map("user_id") // recipient
   type           NotificationType
@@ -720,6 +793,7 @@ model Notification {
 
   @@index([organizationId])
   @@index([userId, readAt])
+  @@index([boardId])
   @@map("notifications")
 }
 
@@ -768,6 +842,9 @@ model Automation {
 /// app.run_overdue_automations() (prisma/rls/012_automation_runs.sql).
 model AutomationRun {
   id             String   @id @default(cuid())
+  /// Denormalized from the parent card (card type for definitions) by a
+  /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
+  boardId        String?  @map("board_id")
   organizationId String   @map("organization_id")
   automationId   String   @map("automation_id")
   cardId         String   @map("card_id")
@@ -781,6 +858,7 @@ model AutomationRun {
   @@unique([automationId, cardId, dueDate])
   @@index([organizationId])
   @@index([cardId])
+  @@index([boardId])
   @@map("automation_runs")
 }
 
