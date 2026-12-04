@@ -67,7 +67,7 @@ function publicDataOnly(sql: string): string {
 /// the platform tables recovery depends on (logins, attachment files).
 const PLATFORM_TABLES = ["auth.users", "auth.identities", "storage.objects"];
 
-async function liveTableCounts(directUrl: string): Promise<Map<string, number>> {
+export async function liveTableCounts(directUrl: string): Promise<Map<string, number>> {
   const client = new Client({ connectionString: directUrl });
   await client.connect();
   try {
@@ -147,7 +147,7 @@ function verifyRestore(dir: string, expected: Map<string, number>): string[] {
 /// repo), then verifies: every public table is in the schema, data row
 /// counts match the live database, and a full restore into a throwaway
 /// container reproduces those counts. Throws if any check fails.
-export async function backupDatabase(params: { label: string; directUrl: string; remote: boolean }) {
+export async function backupDatabase(params: { label: string; directUrl: string; remote: boolean; projectRef?: string }) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dir = path.join(os.homedir(), "kelbara-backups", `${params.label}-${stamp}`);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -182,6 +182,7 @@ export async function backupDatabase(params: { label: string; directUrl: string;
   const manifest = {
     createdAt: new Date().toISOString(),
     label: params.label,
+    projectRef: params.projectRef,
     tables: Object.fromEntries(live),
     totalRows,
     files: Object.fromEntries(

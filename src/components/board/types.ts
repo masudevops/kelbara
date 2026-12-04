@@ -22,7 +22,7 @@ export type BoardCard = {
   }[];
   labels: { label: { id: string; name: string; color: string } }[];
   checklistItems: { id: string; text: string; isDone: boolean }[];
-  _count: { comments: number };
+  _count: { comments: number; attachments: number };
   parent: { id: string; title: string } | null;
   // Sign-off workflow (Epic 16).
   approverId: string | null;

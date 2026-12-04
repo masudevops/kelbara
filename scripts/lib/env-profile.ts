@@ -156,10 +156,10 @@ function projectRefFrom(value: string | undefined): string | null {
   }
 }
 
-/// The only way to get a production env. Requires KELBARA_ALLOW_PROD=1,
-/// KELBARA_PROD_PROJECT_REF matching every URL in .env.local, and the
-/// operator typing the ref back at an interactive prompt.
-export async function buildProductionEnv(operation: string): Promise<NodeJS.ProcessEnv> {
+/// Loads `.env.local` for a production operation after the static checks:
+/// KELBARA_ALLOW_PROD=1, and KELBARA_PROD_PROJECT_REF matching every URL
+/// in the file. No confirmation yet (see confirmProductionOperation).
+export function loadProductionEnv(): { env: NodeJS.ProcessEnv; projectRef: string } {
   if (process.env.KELBARA_ALLOW_PROD !== "1") {
     fail("Production operations require KELBARA_ALLOW_PROD=1.");
   }
@@ -178,21 +178,42 @@ export async function buildProductionEnv(operation: string): Promise<NodeJS.Proc
   }
   if (!vars.DIRECT_URL) fail("DIRECT_URL is not set in .env.local.");
 
+  const env: NodeJS.ProcessEnv = { ...process.env, ...vars, KELBARA_ENV: "production" };
+  // Never handed to child processes.
+  delete env[LOCAL_APP_USER_PASSWORD_ENV];
+  delete env.KELBARA_PROD_APPROVAL;
+  return { env, projectRef: expectedRef };
+}
+
+/// Explicit confirmation of ONE production operation.
+///
+/// - Interactive terminal (the default for people): type the project ref.
+/// - Non-interactive (agents, per docs/runbooks/release-policy.md): set
+///   KELBARA_PROD_APPROVAL to exactly `<project-ref>/<approvalKey>`. The key
+///   names the operation and its exact scope (e.g. the pending migration
+///   names or SQL file names), so an approval can't be reused for anything
+///   else. It's read from the process environment only, never from files.
+export async function confirmProductionOperation(projectRef: string, description: string, approvalKey: string) {
+  const expected = `${projectRef}/${approvalKey}`;
   if (!process.stdin.isTTY) {
-    fail("Production operations need an interactive terminal for confirmation.");
+    const given = process.env.KELBARA_PROD_APPROVAL;
+    if (given !== expected) {
+      fail(
+        `Non-interactive production operation "${description}" needs explicit approval for exactly this scope:\n` +
+          `  KELBARA_PROD_APPROVAL=${expected}`,
+      );
+    }
+    console.log(`  approved non-interactively: ${expected}`);
+    return "approval-token" as const;
   }
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   const answer = await rl.question(
-    `\n⚠️  PRODUCTION: about to run "${operation}" against Supabase project ${expectedRef}.\n` +
+    `\n⚠️  PRODUCTION: about to ${description} on Supabase project ${projectRef}.\n` +
       `Type the project ref to continue: `,
   );
   rl.close();
-  if (answer.trim() !== expectedRef) fail("Confirmation did not match. Aborted.");
-
-  const env: NodeJS.ProcessEnv = { ...process.env, ...vars, KELBARA_ENV: "production" };
-  // The shared local password must never reach a production operation.
-  delete env[LOCAL_APP_USER_PASSWORD_ENV];
-  return env;
+  if (answer.trim() !== projectRef) fail("Confirmation did not match. Aborted.");
+  return "interactive" as const;
 }
 
 // ---------------------------------------------------------------------------

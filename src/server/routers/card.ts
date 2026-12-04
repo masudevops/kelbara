@@ -46,7 +46,7 @@ const cardInclude = {
   assignees: { include: { user: true, contact: true } },
   labels: { include: { label: true } },
   checklistItems: { orderBy: { position: "asc" as const } },
-  _count: { select: { comments: true } },
+  _count: { select: { comments: true, attachments: true } },
   parent: { select: { id: true, title: true, archivedAt: true } },
   blockedByCard: { select: { id: true, title: true, archivedAt: true } },
   children: {
