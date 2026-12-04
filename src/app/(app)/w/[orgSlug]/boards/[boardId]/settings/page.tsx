@@ -8,6 +8,7 @@ import { SaveAsTemplateButton } from "@/components/board/SaveAsTemplateButton";
 import { DeleteBoardButton } from "@/components/board/DeleteBoardButton";
 import { ArchivedCardsManager } from "@/components/board/ArchivedCardsManager";
 import { BoardAccessManager } from "@/components/board/BoardAccessManager";
+import { TaskIdPrefix } from "@/components/board/TaskIdPrefix";
 import { BoardHeader } from "@/components/board/BoardHeader";
 
 export default async function BoardSettingsPage({
@@ -41,6 +42,15 @@ export default async function BoardSettingsPage({
       />
       <div id="access" className="mb-10 scroll-mt-6">
         <BoardAccessManager boardId={boardId} members={members} />
+      </div>
+
+      <div id="task-ids" className="mb-10 scroll-mt-6">
+        <TaskIdPrefix
+          boardId={boardId}
+          prefix={board.keyPrefix}
+          nextNumber={board.nextCardNumber}
+          canManage={board.access.canManage}
+        />
       </div>
 
       {!board.access.canConfigure && (

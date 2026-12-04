@@ -60,6 +60,8 @@ const card = (overrides: Partial<BoardCard> = {}): BoardCard => ({
     { id: "i2", text: "b", isDone: false },
   ],
   _count: { comments: 3, attachments: 0 },
+  key: "CON-007",
+  number: 7,
   parent: null,
   approverId: null,
   approvedAt: null,
@@ -84,13 +86,14 @@ describe("buildBacklogRows", () => {
       fieldValues: {},
     });
     expect(rows).toHaveLength(3);
-    expect(rows[0].slice(0, 4)).toEqual(["Title", "Status", "Type", "Priority"]);
-    expect(rows[2][0]).toBe("Second");
+    expect(rows[0].slice(0, 5)).toEqual(["ID", "Title", "Status", "Type", "Priority"]);
+    expect(rows[2][1]).toBe("Second");
   });
 
   it("flattens card data into readable cells", () => {
     const [header, row] = buildBacklogRows({ ...base, cards: [card()], fields: [], fieldValues: {} });
     const get = (name: string) => row[header.indexOf(name)];
+    expect(get("ID")).toBe("CON-007");
     expect(get("Status")).toBe("In Progress");
     expect(get("Priority")).toBe("High");
     expect(get("Assignees")).toBe("Ana; Acme Concrete (contact)");

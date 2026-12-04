@@ -1,5 +1,8 @@
 export type BoardCard = {
   id: string;
+  /// Human-readable task ID, e.g. "CON-001" (roadmap 2.2). Never changes.
+  key: string;
+  number: number;
   columnId: string;
   title: string;
   priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";

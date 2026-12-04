@@ -11,6 +11,8 @@ import { PRIORITY_META } from "./types";
 
 type MyWorkCard = {
   id: string;
+  key: string;
+  number: number;
   organizationId: string;
   boardId: string;
   columnId: string;
@@ -172,6 +174,9 @@ export function MyWorkView({
                         style={{ backgroundColor: card.cardType.color }}
                       />
                     )}
+                    <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[11px] text-ink-muted">
+                      {card.key}
+                    </span>
                     <span className="truncate text-sm font-medium text-ink">
                       {card.title}
                     </span>

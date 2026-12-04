@@ -241,7 +241,20 @@ const BACKFILLS_DIR = path.join(REPO_ROOT, "prisma", "backfills");
 
 /// Backfills that may run non-interactively. Approval is additionally bound
 /// to the files' checksum, so an edited backfill needs a new approval.
-export const NONINTERACTIVE_SQL_BACKFILLS = new Set(["2026-12-board-ids"]);
+export const NONINTERACTIVE_SQL_BACKFILLS = new Set(["2026-12-board-ids", "2026-12-task-keys"]);
+
+/// Each reviewed backfill's allowed statement shape.
+export function assertBackfillShape(name: string, sql: string) {
+  if (name === "2026-12-task-keys") {
+    const statements = splitSqlStatements(sql).map((x) => x.replace(/\s+/g, " ").toLowerCase());
+    const allowed = ["select public.kelbara_assign_board_prefixes()", "select public.kelbara_number_existing_cards()"];
+    if (statements.length !== allowed.length || statements.some((x, i) => x !== allowed[i])) {
+      throw new EnvGuardError("Backfill 2026-12-task-keys differs from the reviewed statements.");
+    }
+    return;
+  }
+  assertBoardIdOnlyBackfill(sql);
+}
 
 export function loadSqlBackfill(name: string) {
   if (!/^[0-9]{4}-[0-9]{2}-[a-z0-9-]+$/.test(name)) throw new EnvGuardError(`Not a backfill name: ${name}`);

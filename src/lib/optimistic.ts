@@ -109,6 +109,8 @@ export function makeTempBoardCard(column: BoardColumn, title: string): BoardCard
   const last = column.cards[column.cards.length - 1];
   return {
     id: tempId(),
+    key: "",
+    number: 0,
     columnId: column.id,
     title,
     priority: "MEDIUM",

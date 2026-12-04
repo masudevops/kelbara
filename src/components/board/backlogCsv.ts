@@ -35,6 +35,7 @@ export function buildBacklogRows({
   );
 
   const header = [
+    "ID",
     "Title",
     "Status",
     "Type",
@@ -58,6 +59,7 @@ export function buildBacklogRows({
   const rows = cards.map((card) => {
     const values = fieldValues[card.id] ?? {};
     return [
+      card.key,
       card.title,
       columnNames[card.columnId] ?? "",
       card.cardType?.name ?? "",
