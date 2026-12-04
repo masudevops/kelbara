@@ -148,6 +148,8 @@ production without the owner's explicit approval**.
 | `npm run db:migrate:status:prod` | `prisma migrate status` |
 | `npm run db:migrate:prod` | `prisma migrate deploy` |
 | `npm run db:rls:prod` | Apply RLS policies |
+| `npm run db:backup:prod` | Verified backup (read-only, see below) |
+| `npm run db:sql:prod -- <files…>` | Apply named `prisma/rls/*.sql` files in one transaction and compare each function with the local stack |
 | `npm run db:backfill:prod -- <name>` | Run `prisma/backfill-<name>.ts` |
 
 Each one requires all of the following:
@@ -161,8 +163,35 @@ Each one requires all of the following:
 KELBARA_ALLOW_PROD=1 KELBARA_PROD_PROJECT_REF=<project-ref> npm run db:migrate:prod
 ```
 
-Before any production migration, take a backup (see
-`docs/runbooks/backup-restore.md`).
+Before any production migration, take a verified backup. The Supabase
+free plan has no backups of its own.
+
+```bash
+KELBARA_ALLOW_PROD=1 KELBARA_PROD_PROJECT_REF=<project-ref> npm run db:backup:prod
+```
+
+The backup writes `roles.sql`, `schema.sql`, `data.sql` and a
+`manifest.json` to `~/kelbara-backups/production-<timestamp>/` (mode
+700/600, outside the repo). It then verifies the dump:
+
+- every public table is in the schema dump;
+- row counts for every public table plus `auth.users`,
+  `auth.identities` and `storage.objects` match the live database;
+- the public schema and data restore cleanly into a throwaway container
+  (local stack image, no ports), with matching counts. The container is
+  deleted afterwards.
+
+It fails loudly if any check fails. The files contain customer data:
+never commit, share, or load them into the dev stack (`npm run
+db:backup` exercises the same path on local data). See
+`docs/runbooks/backup-restore.md` for restoring.
+
+**Prefer `db:sql:prod` over `db:rls:prod`.** `db:rls:prod` re-applies
+every RLS file, and it rotates `app_user`'s password if `DATABASE_URL` in
+`.env.local` doesn't connect, which would break the live deployment.
+Use it only to bootstrap a new project.
+
+Release rules for agents and people are in `docs/runbooks/release-policy.md`.
 
 ## Safety guarantees
 

@@ -13,8 +13,11 @@
 ///   tsx scripts/kelbara-db.ts backfill <name>    local: prisma/backfill-<name>.ts
 ///   tsx scripts/kelbara-db.ts dev [args]         local: next dev
 ///   tsx scripts/kelbara-db.ts test [args]        test:  vitest integration project
+///   tsx scripts/kelbara-db.ts backup             local: verified backup to ~/kelbara-backups
+///   tsx scripts/kelbara-db.ts sql <files…>       local: apply named prisma/rls files (one transaction)
 ///   tsx scripts/kelbara-db.ts prod <op>          production (guarded): migrate-status |
-///                                                migrate-deploy | rls | backfill <name>
+///                                                migrate-deploy | backup | sql <files…> |
+///                                                rls | backfill <name>
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -33,6 +36,7 @@ import {
   localAppUserPassword,
   LOCAL_APP_USER_PASSWORD_ENV,
 } from "./lib/env-profile";
+import { backupDatabase, applySqlFiles, resolveRlsFiles } from "./lib/db-ops";
 
 const BACKFILLS = ["card-type-board", "workflow-templates", "card-assignees"];
 
@@ -194,7 +198,27 @@ async function prod(op: string | undefined, rest: string[]) {
       run(bin("prisma"), ["migrate", "deploy"], env);
       return;
     }
+    case "backup": {
+      const env = await buildProductionEnv("back up the database (read-only)");
+      await backupDatabase({ label: "production", directUrl: env.DIRECT_URL!, remote: true });
+      return;
+    }
+    case "sql": {
+      const files = resolveRlsFiles(rest);
+      const env = await buildProductionEnv(`apply ${rest.join(", ")} in one transaction`);
+      // Compare against the local stack, where these files were tested.
+      let referenceUrl: string | undefined;
+      try {
+        referenceUrl = buildLocalEnv("development").DIRECT_URL;
+      } catch {
+        console.log("  (no local stack profile: skipping the comparison with the tested local version)");
+      }
+      await applySqlFiles({ directUrl: env.DIRECT_URL!, files, referenceUrl });
+      return;
+    }
     case "rls": {
+      // Re-applies EVERY prisma/rls file and may rotate app_user's password
+      // if DATABASE_URL in .env.local doesn't connect. Prefer `prod sql`.
       const env = await buildProductionEnv("apply RLS policies");
       run(bin("tsx"), ["prisma/rls/apply.ts"], { ...env, RLS_ENV_FILE: PROFILE_FILES.production });
       return;
@@ -207,7 +231,7 @@ async function prod(op: string | undefined, rest: string[]) {
       return;
     }
     default:
-      throw new EnvGuardError("Usage: prod <migrate-status | migrate-deploy | rls | backfill <name>>");
+      throw new EnvGuardError("Usage: prod <migrate-status | migrate-deploy | backup | sql <files…> | rls | backfill <name>>");
   }
 }
 
@@ -263,6 +287,17 @@ async function main() {
       await acquireLocalDbLock(buildLocalEnv("development"), "seed");
       seed();
       return;
+
+    case "backup":
+      await backupDatabase({ label: "local", directUrl: buildLocalEnv("development").DIRECT_URL!, remote: false });
+      return;
+
+    case "sql": {
+      const files = resolveRlsFiles(rest);
+      await acquireLocalDbLock(buildLocalEnv("development"), "apply SQL");
+      await applySqlFiles({ directUrl: buildLocalEnv("development").DIRECT_URL!, files });
+      return;
+    }
 
     case "studio":
       run(bin("prisma"), ["studio", ...rest], buildLocalEnv("development"));
