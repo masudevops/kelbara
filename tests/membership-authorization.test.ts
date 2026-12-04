@@ -144,4 +144,28 @@ describe("membership authorization", () => {
     const { rows } = await db.query("select role from memberships where id = $1", [memberMembershipId]);
     expect(rows[0].role).toBe("MEMBER");
   });
+
+  it("Postgres: only workspace admins can update memberships, even directly", async () => {
+    const appDb = new Client({ connectionString: process.env.DATABASE_URL });
+    await appDb.connect();
+    const asUser = async (userId: string, sql: string, params: unknown[]) => {
+      await appDb.query("begin");
+      try {
+        await appDb.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+        return await appDb.query(sql, params);
+      } finally {
+        await appDb.query("rollback");
+      }
+    };
+    try {
+      // A member trying to make themselves admin updates nothing.
+      const self = await asUser(member.id, "update memberships set role = 'ADMIN' where id = $1", [memberMembershipId]);
+      expect(self.rowCount).toBe(0);
+      // An admin can (rolled back afterwards).
+      const byAdmin = await asUser(admin.id, "update memberships set role = 'ADMIN' where id = $1", [memberMembershipId]);
+      expect(byAdmin.rowCount).toBe(1);
+    } finally {
+      await appDb.end();
+    }
+  });
 });

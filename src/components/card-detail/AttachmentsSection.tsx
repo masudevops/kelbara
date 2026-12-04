@@ -11,6 +11,20 @@ function sanitizeFileName(name: string): string {
   return name.replace(/[^a-zA-Z0-9.\-_]/g, "_");
 }
 
+const PREVIEW_URL_SECONDS = 120;
+const OPEN_URL_SECONDS = 60;
+
+/// Opens an attachment with a freshly minted signed URL. The tab is opened
+/// synchronously (so popup blockers allow it) and pointed at the URL once
+/// it's ready.
+async function openAttachment(storagePath: string) {
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;
+  const { data } = await createClient().storage.from("attachments").createSignedUrl(storagePath, OPEN_URL_SECONDS);
+  if (data?.signedUrl && tab) tab.location.href = data.signedUrl;
+  else tab?.close();
+}
+
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -38,8 +52,10 @@ export function AttachmentsSection({
   const [error, setError] = useState<string | null>(null);
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
 
-  // Private bucket — attachments have no permanent public URL. Fetch a
-  // short-lived signed URL for each one whenever the list changes.
+  // Private bucket — attachments have no permanent public URL. Previews use
+  // short-lived signed URLs (a loaded image stays cached); opening a file
+  // mints a fresh one at click time, so revoked access stops working within
+  // about two minutes without breaking a panel left open (board access).
   useEffect(() => {
     if (!attachments || attachments.length === 0) return;
     let cancelled = false;
@@ -50,7 +66,7 @@ export function AttachmentsSection({
         attachments!.map(async (a) => {
           const { data } = await supabase.storage
             .from("attachments")
-            .createSignedUrl(a.storagePath, 10 * 60); // short-lived: access can be revoked (board-level access)
+            .createSignedUrl(a.storagePath, PREVIEW_URL_SECONDS);
           return [a.id, data?.signedUrl ?? ""] as const;
         }),
       );
@@ -120,7 +136,16 @@ export function AttachmentsSection({
               className="flex items-center gap-3 rounded-md border border-line bg-subtle p-2"
             >
               {isImage && url ? (
-                <a href={url} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                <a
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="shrink-0"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    void openAttachment(attachment.storagePath);
+                  }}
+                >
                   <img
                     src={url}
                     alt={attachment.fileName}
@@ -138,6 +163,10 @@ export function AttachmentsSection({
                     href={url}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      void openAttachment(attachment.storagePath);
+                    }}
                     className="block truncate text-sm font-medium text-accent hover:underline"
                   >
                     {attachment.fileName}
