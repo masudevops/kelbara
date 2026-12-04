@@ -104,7 +104,10 @@ describe("card stability", () => {
       await member.card.setAssignees({ cardId: target.id, assignees: [{ userId: memberId }] });
       await member.card.toggleBlocked({ cardId: target.id, isBlocked: true, blockedReason: "waiting" });
 
-      const statsBefore = (await member.dashboard.stats({ organizationId: org.id })).find((s) => s.boardId === boardId)!;
+      const today = new Date().toISOString().slice(0, 10);
+      const boardStats = async () =>
+        (await member.dashboard.overview({ organizationId: org.id, today })).boards.find((b) => b.id === boardId)!;
+      const statsBefore = await boardStats();
       await member.card.setArchived({ cardId: target.id, archived: true });
 
       const ids = async () => ({
@@ -119,9 +122,9 @@ describe("card stability", () => {
       expect(archived.search).not.toContain(target.id);
       expect(archived.myWork).not.toContain(target.id);
       expect(archived.archived).toContain(target.id);
-      const statsAfter = (await member.dashboard.stats({ organizationId: org.id })).find((s) => s.boardId === boardId)!;
-      expect(statsAfter.openCount).toBe(statsBefore.openCount - 1);
-      expect(statsAfter.blockedCount).toBe(statsBefore.blockedCount - 1);
+      const statsAfter = await boardStats();
+      expect(statsAfter.open).toBe(statsBefore.open - 1);
+      expect(statsAfter.blocked).toBe(statsBefore.blocked - 1);
 
       await member.card.setArchived({ cardId: target.id, archived: false });
       const restored = await ids();
