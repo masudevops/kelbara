@@ -211,6 +211,53 @@ describe("automations", () => {
     }
   });
 
+  it("the overdue function skips archived cards and cards on deleted boards", async () => {
+    const yesterday = new Date();
+    yesterday.setUTCHours(0, 0, 0, 0);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const overdueCard = async (onBoardId: string, columnId: string, title: string) => {
+      const card = await caller().card.create({ boardId: onBoardId, columnId, title });
+      await caller().card.update({ cardId: card.id, dueDate: yesterday.toISOString() });
+      return card;
+    };
+
+    // Archived card on a live board that has an overdue automation.
+    await caller().automation.create({
+      organizationId: org.id,
+      boardId,
+      name: "Overdue → Late (archived check)",
+      trigger: "CARD_OVERDUE",
+      action: "ADD_LABEL",
+      actionLabelId: lateLabelId,
+    });
+    const archived = await overdueCard(boardId, todoId, "Archived overdue");
+    await caller().card.setArchived({ cardId: archived.id, archived: true });
+
+    // Live card on a board that gets deleted (archived).
+    const goneBoard = await caller().board.create({ organizationId: org.id, name: "Deleted automation board" });
+    const goneTodo = (await caller().column.create({ boardId: goneBoard.id, name: "To Do" })).id;
+    await caller().automation.create({
+      organizationId: org.id,
+      boardId: goneBoard.id,
+      name: "Overdue → Late (deleted board)",
+      trigger: "CARD_OVERDUE",
+      action: "ADD_LABEL",
+      actionLabelId: lateLabelId,
+    });
+    const onGoneBoard = await overdueCard(goneBoard.id, goneTodo, "Overdue on deleted board");
+    await caller().board.archive({ boardId: goneBoard.id });
+
+    await appDb.query("begin");
+    try {
+      const { rows } = await appDb.query("select * from app.run_overdue_automations()");
+      const ids = rows.map((r) => r.card_id);
+      expect(ids).not.toContain(archived.id);
+      expect(ids).not.toContain(onGoneBoard.id);
+    } finally {
+      await appDb.query("rollback");
+    }
+  });
+
   it("automation_runs is tenant-isolated", async () => {
     const automation = await caller().automation.create({
       organizationId: org.id,

@@ -1,7 +1,12 @@
-for (const key of ["DATABASE_URL", "DIRECT_URL"]) {
-  if (!process.env[key]) {
-    throw new Error(
-      `${key} is not set. Run tests via \`npm test\` (which loads .env.local) — these are real integration tests against the dev database, not mocks.`,
-    );
-  }
+import { assertLocalTargets } from "../scripts/lib/env-profile";
+
+// Integration tests create and delete workspaces, so they must only ever
+// run against the Kelbara local Supabase stack — enforced here as well as
+// in scripts/kelbara-db.ts, so running `vitest` directly can't bypass it.
+// There is deliberately no production override.
+if (process.env.KELBARA_ENV !== "test") {
+  throw new Error(
+    "Integration tests need KELBARA_ENV=test. Run them with `npm run test:integration` (loads .env.test.local).",
+  );
 }
+assertLocalTargets(process.env);

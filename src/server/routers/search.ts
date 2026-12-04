@@ -13,6 +13,7 @@ export const searchRouter = router({
         where: {
           organizationId,
           archivedAt: null,
+          board: { archivedAt: null },
           OR: [
             { title: { contains: query, mode: "insensitive" } },
             { description: { contains: query, mode: "insensitive" } },

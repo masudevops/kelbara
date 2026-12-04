@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { generateKeyBetween } from "fractional-indexing";
 import { writeAuditLog } from "./audit.service";
+import { isAttachmentPathFor, removeAttachmentFiles } from "./attachment.service";
 
 /// Sign-off gate (Epic 16): a card can only enter a requiresApproval
 /// column once its named approver has signed off. Lives here, not in the
@@ -30,6 +31,94 @@ async function defaultCardTypeId(db: Prisma.TransactionClient, boardId: string):
     select: { id: true },
   });
   return task?.id;
+}
+
+/// Parent/child must stay a tree. Walks the proposed parent's full
+/// ancestor chain (not just one level), so A→B→C→A is caught too.
+///
+/// Concurrency: two requests could each pass the check in isolation and
+/// then both commit (A.parent=B alongside B.parent=A). A transaction-scoped
+/// advisory lock per board serializes parent changes; since each request
+/// is one READ COMMITTED transaction, the second one's ancestor walk runs
+/// after the first commits and sees its write.
+async function assertValidParent(
+  db: Prisma.TransactionClient,
+  params: { boardId: string; cardId: string; parentCardId: string },
+) {
+  if (params.parentCardId === params.cardId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "A card can't be its own parent." });
+  }
+  await db.$executeRaw`select pg_advisory_xact_lock(hashtextextended(${"card-parent:" + params.boardId}, 0))`;
+
+  const parent = await db.card.findUnique({ where: { id: params.parentCardId } });
+  if (!parent || parent.boardId !== params.boardId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Parent must be a card on the same board." });
+  }
+  if (parent.archivedAt) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "That card is archived. Restore it first." });
+  }
+
+  // Depth cap keeps the walk finite even if a cycle predates this check.
+  const loop = await db.$queryRaw<unknown[]>`
+    with recursive ancestors(id, depth) as (
+      select parent_card_id, 1 from cards where id = ${params.parentCardId}
+      union all
+      select c.parent_card_id, a.depth + 1
+        from cards c join ancestors a on c.id = a.id
+       where a.depth < 1000
+    )
+    select 1 from ancestors where id = ${params.cardId} limit 1`;
+  if (loop.length > 0) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "That would create a loop: this card is already above it." });
+  }
+}
+
+/// The one gate for writes to a card or anything hanging off it
+/// (comments, checklist, custom fields, attachments, assignees, labels,
+/// links, sign-off, automations). Archived cards are read-only until
+/// restored, and so are cards on a deleted (archived) board. Reads,
+/// restore and admin permanent delete don't go through this.
+export async function loadWritableCard(db: Prisma.TransactionClient, cardId: string) {
+  const card = await db.card.findUnique({
+    where: { id: cardId },
+    include: { board: { select: { archivedAt: true } } },
+  });
+  if (!card) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  if (card.archivedAt) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "This card is archived. Restore it to make changes.",
+    });
+  }
+  if (card.board.archivedAt) {
+    throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This card's board has been deleted." });
+  }
+  return card;
+}
+
+/// When each card's current blocked period started: the first
+/// CARD_BLOCKED after the most recent CARD_UNBLOCKED. Re-saving the
+/// reason (another CARD_BLOCKED) doesn't reset the clock. Null when the
+/// history has no record of the block (cards blocked before column moves
+/// were logged as block/unblock).
+export async function getBlockedSince(
+  db: Prisma.TransactionClient,
+  cardIds: string[],
+): Promise<Map<string, Date>> {
+  if (cardIds.length === 0) return new Map();
+  const rows = await db.$queryRaw<{ card_id: string; since: Date }[]>`
+    select b.card_id, min(b.created_at) as since
+      from audit_logs b
+     where b.card_id = any(${cardIds})
+       and b.action = 'CARD_BLOCKED'
+       and b.created_at > coalesce(
+             (select max(u.created_at) from audit_logs u
+               where u.card_id = b.card_id and u.action = 'CARD_UNBLOCKED'),
+             '-infinity')
+     group by b.card_id`;
+  return new Map(rows.map((r) => [r.card_id, r.since]));
 }
 
 export async function createCard(
@@ -74,6 +163,17 @@ export async function createCard(
     entityId: card.id,
     cardId: card.id,
   });
+  if (card.isBlocked) {
+    await writeAuditLog(db, {
+      organizationId: params.organizationId,
+      actorId: params.actorId,
+      action: "CARD_BLOCKED",
+      entityType: "card",
+      entityId: card.id,
+      cardId: card.id,
+      metadata: { viaColumnId: column.id },
+    });
+  }
 
   return card;
 }
@@ -98,16 +198,7 @@ export async function updateCard(
   const { cardId, organizationId, actorId, boardId, ...fields } = params;
 
   if (fields.parentCardId) {
-    if (fields.parentCardId === cardId) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "A card can't be its own parent." });
-    }
-    const parent = await db.card.findUnique({ where: { id: fields.parentCardId } });
-    if (!parent || parent.boardId !== boardId) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "Parent must be a card on the same board." });
-    }
-    if (parent.parentCardId === cardId) {
-      throw new TRPCError({ code: "BAD_REQUEST", message: "That would create a loop." });
-    }
+    await assertValidParent(db, { boardId, cardId, parentCardId: fields.parentCardId });
   }
 
   const card = await db.card.update({
@@ -154,6 +245,10 @@ export async function moveCard(
     db.column.findUniqueOrThrow({ where: { id: params.columnId } }),
   ]);
 
+  if (targetColumn.boardId !== card.boardId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "A card can only move between columns on its own board." });
+  }
+
   const changingColumn = card.columnId !== params.columnId;
   // Reordering within the gated column is fine; entering it isn't.
   if (changingColumn) assertCanEnterColumn(card, targetColumn);
@@ -191,6 +286,19 @@ export async function moveCard(
     cardId: updated.id,
     metadata: { fromColumnId: card.columnId, toColumnId: params.columnId },
   });
+  // Column-driven block changes are logged like manual ones, so
+  // "blocked since" and the activity history cover both.
+  if (isBlocked !== card.isBlocked) {
+    await writeAuditLog(db, {
+      organizationId: params.organizationId,
+      actorId: params.actorId,
+      action: isBlocked ? "CARD_BLOCKED" : "CARD_UNBLOCKED",
+      entityType: "card",
+      entityId: updated.id,
+      cardId: updated.id,
+      metadata: { viaColumnId: params.columnId },
+    });
+  }
 
   return updated;
 }
@@ -215,6 +323,9 @@ export async function toggleBlocked(
     if (!blocker || blocker.boardId !== params.boardId) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "Blocked-by must be a card on the same board." });
     }
+    if (blocker.archivedAt) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That card is archived. Restore it first." });
+    }
   }
 
   const card = await db.card.update({
@@ -238,18 +349,133 @@ export async function toggleBlocked(
   return card;
 }
 
+/// Archive is the everyday "remove": the card leaves every board view,
+/// count, search and reminder, but keeps its history and can be restored.
+/// Children, and cards it blocks, are left as they are; they show the
+/// link as archived.
+export async function setCardArchived(
+  db: Prisma.TransactionClient,
+  params: { organizationId: string; actorId: string; cardId: string; archived: boolean },
+) {
+  const card = await db.card.findUniqueOrThrow({ where: { id: params.cardId } });
+  if (Boolean(card.archivedAt) === params.archived) return card;
+
+  const updated = await db.card.update({
+    where: { id: params.cardId },
+    data: { archivedAt: params.archived ? new Date() : null },
+  });
+
+  // CARD_UPDATED + metadata until dedicated audit actions land (M6).
+  await writeAuditLog(db, {
+    organizationId: params.organizationId,
+    actorId: params.actorId,
+    action: "CARD_UPDATED",
+    entityType: "card",
+    entityId: updated.id,
+    cardId: updated.id,
+    metadata: { archived: params.archived },
+  });
+
+  return updated;
+}
+
+/// Permanent delete. Callers enforce who may do it (org admin); this
+/// enforces that only an archived card can go, so nothing is ever
+/// deleted straight off the board. The audit row keeps the title, since
+/// the card it points at is gone.
+///
+/// Attachment files are NOT removed here. Their rows cascade with the
+/// card, and their storage paths (only ones under this card's own
+/// prefix) are recorded on the audit row as `storageCleanup: "pending"`.
+/// The files are removed by cleanupDeletedCardFiles once this
+/// transaction has committed, so a failed delete never loses files, and
+/// a failed cleanup stays visible and can be retried.
 export async function deleteCard(
   db: Prisma.TransactionClient,
   params: { organizationId: string; actorId: string; cardId: string },
 ) {
+  const card = await db.card.findUniqueOrThrow({ where: { id: params.cardId } });
+  if (!card.archivedAt) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: "Archive this card before deleting it permanently.",
+    });
+  }
+
+  const attachments = await db.attachment.findMany({
+    where: { cardId: params.cardId },
+    select: { storagePath: true },
+  });
+  const storagePaths = attachments
+    .map((a) => a.storagePath)
+    .filter((p) => isAttachmentPathFor(p, card.organizationId, card.id));
+
   await db.card.delete({ where: { id: params.cardId } });
 
-  await writeAuditLog(db, {
+  const auditLog = await writeAuditLog(db, {
     organizationId: params.organizationId,
     actorId: params.actorId,
     action: "CARD_DELETED",
     entityType: "card",
     entityId: params.cardId,
+    metadata: {
+      title: card.title,
+      boardId: card.boardId,
+      ...(storagePaths.length > 0 ? { storagePaths, storageCleanup: "pending" } : {}),
+    },
+  });
+
+  return { auditLogId: auditLog.id, pendingFiles: storagePaths.length };
+}
+
+type DeletedCardMetadata = { title?: string; boardId?: string; storagePaths?: string[]; storageCleanup?: string };
+
+/// Removes a permanently deleted card's attachment files, identified by
+/// its CARD_DELETED audit row. Idempotent: a row that's already "done"
+/// is a no-op, and storage treats already-removed paths as success.
+/// Paths are re-checked against the deleted card's prefix, so a tampered
+/// or stale row can't reach other files. Only the cleanup status on the
+/// row changes; who deleted what, and when, is never rewritten.
+export async function cleanupDeletedCardFiles(db: Prisma.TransactionClient, auditLogId: string) {
+  const entry = await db.auditLog.findUnique({ where: { id: auditLogId } });
+  if (!entry || entry.action !== "CARD_DELETED") {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  const meta = (entry.metadata ?? {}) as DeletedCardMetadata;
+  if (meta.storageCleanup !== "pending") return { ok: true, removed: 0 };
+
+  const paths = (meta.storagePaths ?? []).filter((p) => isAttachmentPathFor(p, entry.organizationId, entry.entityId));
+  const { ok } = await removeAttachmentFiles(paths);
+  if (!ok) {
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: "The card was deleted, but its attachment files couldn't be removed yet. Retry from board settings.",
+    });
+  }
+
+  await db.auditLog.update({
+    where: { id: entry.id },
+    data: { metadata: { ...meta, storageCleanup: "done" } },
+  });
+  return { ok: true, removed: paths.length };
+}
+
+/// Deleted cards on a board whose attachment files still need removing.
+export async function listPendingFileCleanups(db: Prisma.TransactionClient, boardId: string) {
+  const entries = await db.auditLog.findMany({
+    where: {
+      action: "CARD_DELETED",
+      AND: [
+        { metadata: { path: ["boardId"], equals: boardId } },
+        { metadata: { path: ["storageCleanup"], equals: "pending" } },
+      ],
+    },
+    select: { id: true, createdAt: true, metadata: true },
+    orderBy: { createdAt: "desc" },
+  });
+  return entries.map((e) => {
+    const meta = (e.metadata ?? {}) as DeletedCardMetadata;
+    return { auditLogId: e.id, deletedAt: e.createdAt, title: meta.title ?? "Deleted card", files: meta.storagePaths?.length ?? 0 };
   });
 }
 

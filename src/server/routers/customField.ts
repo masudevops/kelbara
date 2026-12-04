@@ -15,6 +15,7 @@ import {
   type rollupSchema,
 } from "@/schemas/customField.schema";
 import { evaluateFormula, evaluateRollup, type Formula, type Rollup } from "@/lib/formula";
+import { loadWritableCard } from "../services/card.service";
 
 async function assertValidFormula(
   db: Prisma.TransactionClient,
@@ -153,7 +154,7 @@ export const customFieldRouter = router({
     let childValueMaps: Map<string, string | null>[] | null = null;
     if (definitions.some((d) => d.fieldType === "ROLLUP")) {
       const children = await ctx.db.card.findMany({
-        where: { parentCardId: input.cardId, cardTypeId: card.cardTypeId },
+        where: { parentCardId: input.cardId, cardTypeId: card.cardTypeId, archivedAt: null },
         select: { customFieldValues: { select: { fieldDefinitionId: true, value: true } } },
       });
       childValueMaps = children.map(
@@ -176,10 +177,9 @@ export const customFieldRouter = router({
   /// for CSV export (Epic 14), where calling listValues per card would be
   /// an N+1. Computes FORMULA/ROLLUP values the same way listValues does
   /// (src/lib/formula.ts), in memory from the stored values it already
-  /// loaded. Rollups sum direct children of the same card type; children
-  /// live on the same board, so they're already in `cards`. Archived
-  /// cards are loaded too (listValues' rollup doesn't exclude archived
-  /// children either, and the two must agree) but get no output row.
+  /// loaded. Rollups sum direct, non-archived children of the same card
+  /// type (same rule as listValues); children live on the same board, so
+  /// they're already in `cards`. Archived cards get no output row.
   listValuesByBoard: protectedProcedure.input(listCustomFieldValuesByBoardSchema).query(async ({ ctx, input }) => {
     const cards = await ctx.db.card.findMany({
       where: { boardId: input.boardId },
@@ -220,7 +220,7 @@ export const customFieldRouter = router({
           computed = evaluateFormula(def.formula as unknown as Formula, stored);
         } else {
           const childValueMaps = cards
-            .filter((c) => c.parentCardId === card.id && c.cardTypeId === card.cardTypeId)
+            .filter((c) => c.parentCardId === card.id && c.cardTypeId === card.cardTypeId && !c.archivedAt)
             .map((c) => storedByCard.get(c.id)!);
           computed = evaluateRollup(def.formula as unknown as Rollup, childValueMaps);
         }
@@ -236,10 +236,7 @@ export const customFieldRouter = router({
   }),
 
   setValue: protectedProcedure.input(setCustomFieldValueSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
     const definition = await ctx.db.customFieldDefinition.findUnique({
       where: { id: input.fieldDefinitionId },
     });

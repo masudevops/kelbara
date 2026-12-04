@@ -12,7 +12,7 @@ export async function writeAuditLog(
     metadata?: Prisma.InputJsonValue;
   },
 ) {
-  await db.auditLog.create({
+  return db.auditLog.create({
     data: {
       organizationId: params.organizationId,
       actorId: params.actorId,

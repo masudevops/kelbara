@@ -11,6 +11,7 @@ import { notifyMentions, notifyNewComment } from "../services/notification.servi
 import { extractMentionIds } from "@/lib/mentions";
 import { assertAdmin } from "../permissions";
 import { checkRateLimit, RateLimitExceededError } from "@/lib/ratelimit";
+import { loadWritableCard } from "../services/card.service";
 
 export const commentRouter = router({
   list: protectedProcedure.input(listCommentsSchema).query(({ ctx, input }) =>
@@ -31,10 +32,7 @@ export const commentRouter = router({
       throw err;
     }
 
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     const comment = await createComment(ctx.db, {
       organizationId: card.organizationId,
@@ -72,6 +70,7 @@ export const commentRouter = router({
     if (comment.authorId !== ctx.userId) {
       throw new TRPCError({ code: "FORBIDDEN", message: "You can only edit your own comments." });
     }
+    await loadWritableCard(ctx.db, comment.cardId);
 
     const updated = await updateComment(ctx.db, { commentId: input.commentId, body: input.body });
 
@@ -96,6 +95,7 @@ export const commentRouter = router({
     if (comment.authorId !== ctx.userId) {
       await assertAdmin(ctx.db, comment.organizationId, ctx.userId);
     }
+    await loadWritableCard(ctx.db, comment.cardId);
 
     await deleteComment(ctx.db, { commentId: input.commentId });
     return { ok: true };

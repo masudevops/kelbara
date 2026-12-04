@@ -1,0 +1,433 @@
+# Kelbara — Enhancement Roadmap & Tracker
+
+Source of truth for the "Platform Enhancement & Product Maturity" programme
+(brief received 2026-12-03). Builds on — does not replace — `FEATURES.md`
+(what's shipped) and `docs/roadmap/` (Epics 1–19, all shipped).
+
+Status keys — **Existing**: ✅ implemented · 🟡 partial · ❌ missing ·
+🔧 needs refactor · n/a. **Impl**: ⬜ not started · 🔄 in progress ·
+✅ done · ⏸ blocked on approval.
+
+---
+
+## Phase 0 — Audit findings (2026-12-03)
+
+### Stack & architecture (verified)
+
+- Next.js 16 App Router, React 19, TS, Tailwind 4 (semantic tokens in
+  `src/app/globals.css`: ink / line / canvas / surface / accent …, light +
+  `.dark`), IBM Plex Sans/Mono, lucide icons.
+- tRPC 11 + React Query 5, zod 4 on every procedure. Server components call
+  tRPC via `requireServerCaller()`; client components via `trpc.*`.
+- Prisma 6.19 (pinned) on Supabase Postgres. **All tenant tables carry
+  `organizationId`; RLS policies are single-table org-membership checks**
+  (`prisma/rls/`). Every request runs in `withRlsContext`.
+- Supabase Auth, Storage (private bucket, RLS on `storage.objects`),
+  Realtime (board refresh). Resend email. Upstash-style Redis rate limiting.
+- Tests: Vitest **integration tests against the database in `.env.local`**
+  through the real RLS chain; tenant-isolation and membership-auth suites
+  exist. 5 pure unit suites in `tests/unit/`.
+
+### Authorization model (important for every phase)
+
+- Two org roles: ADMIN / MEMBER. Admin-only: invites, roles, board archive,
+  setting a card approver, column settings that gate sign-off.
+- **No board-level membership or access control.** Every active org member
+  can read and edit every board/card in the org. "Board members" in a board
+  header therefore can only mean "org members" today.
+- Any member can **hard-delete** a card (`card.delete` → `db.card.delete`).
+  `Card.archivedAt` exists but has no UI path.
+
+### Baseline health
+
+| Check | Result |
+|---|---|
+| `tsc --noEmit` | ✅ clean |
+| `npm run lint` | ✅ 0 errors, 1 pre-existing warning (`<img>` in AttachmentsSection) |
+| `npm run test:unit` | ❌ **pre-existing break**: `tests/setup.ts` is a global `setupFiles` entry that throws without `DATABASE_URL`, so even pure unit tests can't run without DB env — **fixed in `chore/local-supabase`** |
+| `npm test` (integration) | not run — hits the DB in `.env.local`; needs confirmation it's not production |
+
+### Bugs / debt found during audit
+
+| # | Finding | Severity | Where |
+|---|---|---|---|
+| A1 | Parent/child cycle check is one level deep — A→B→C→A is accepted | Medium (data integrity) | `card.service.ts` `updateCard` |
+| A2 | Board progress bar paints every non-done column in accent → bar looks 100% full when nothing is done | Medium (misleading UI) | `BoardProgressBar.tsx` |
+| A3 | Dashboard board identifier `SHT.01…` is the array index — changes as boards are added | Low | `w/[orgSlug]/page.tsx` |
+| A4 | `test:unit` can't run without DB env (see above) | Low (DX) | `vitest.config.mts`, `tests/setup.ts` |
+| A5 | Dashboard loads every card of every board to count in JS | Low now / Medium at scale | `dashboard.ts` |
+| A6 | Built-in templates are copied into each org at creation — editing `src/server/templates/*.ts` only affects **new orgs**; existing orgs (5Spice) keep old built-in rows | Design constraint | `workflowTemplate.service.ts` |
+| A7 | `CARD_UPDATED` audit metadata stores new values only (no `from`), so activity can't render "X → Y" for most fields | Low | `card.service.ts` |
+| A8 | Software template description promises "Sprints" — no sprint entity exists | Low (copy) | `it-dev.template.ts` |
+| A9 | Card hard delete by any member; no archive UI | Medium (data safety) | `card.ts` router |
+
+### Reusable foundations (don't rebuild)
+
+- **Custom fields per card type** (TEXT/NUMBER/SELECT/FORMULA/ROLLUP) already
+  give "optional fields shown only for the relevant task type" — the core of
+  3.2–3.4's optional-field requirement. Rollups already sum across children.
+- **WorkflowTemplate rows** (org-scoped, columns + card types) already make
+  templates data-driven and "initialize, don't restrict"; **Save as
+  template** exists (4.6 partial).
+- **AuditLog** with per-card index → task activity and org activity feed.
+- **Backlog** = sortable/filterable table + CSV export with formula-injection
+  guard (`src/lib/csv.ts`) → basis for List view (2.1) and export (2.8).
+- **Notifications** (in-app + email), due reminders, automations, mentions.
+- `blockedByCardId` (single FK) → seed for dependencies (2.5).
+
+---
+
+## Revised execution order (approved 2026-12-03, rev 2)
+
+The production Supabase project (free tier) holds real 5Spice data. Every
+DB-touching step below runs **locally only** until explicitly approved.
+
+| Order | Track | Branch | Scope | DB impact | Status |
+|---|---|---|---|---|---|
+| 0a | Merge PR #12 | `feat/template-signoff` (+ `fix/template-signoff-schema-only`) → `main` | See F1 / F2 | Prod migration first | ✅ fix pushed, CI + preview green, fully validated locally; ⏸ owner backup + prod migration |
+| 0b | Local dev/test env | `chore/local-supabase` | See L1, L2 | Local only | ✅ committed locally (not pushed) |
+| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None (uses existing `cards.archived_at`); cron SQL functions changed (`db:rls:prod` needed) | ✅ committed locally |
+| 2 | PR 1 Dashboard | `feat/phase1-dashboard` (stacked on `fix/core-stability`) | 1.2 | None | 🔄 in progress |
+| 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 — **no List tab until 2.1 exists** | None | ⬜ |
+| 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ⬜ |
+| 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | ⬜ |
+| 6 | Migration batch (design → approval → local → prod) | `feat/schema-batch-1` | M1–M8 below | Additive | ⬜ design |
+
+### F1 — PR #12 (`feat/template-signoff`) readiness
+
+- 1 commit ahead of `main`, no conflicts; CI (lint/tsc/unit/build) and Vercel preview green.
+- Adds migration `20261204030000_template_column_requires_approval`:
+  `ALTER TABLE workflow_template_columns ADD COLUMN requires_approval`
+  **plus an `UPDATE` that flips "Complete" to sign-off-required on every
+  existing workspace's built-in Construction template (including 5Spice).**
+  Boards are untouched, but it is an automatic template modification —
+  conflicts with the "don't overwrite 5Spice templates automatically" rule.
+- Read-only `prisma migrate diff` against the `DIRECT_URL` in `.env.local`
+  shows that DB is missing exactly this column and nothing else (no other
+  drift at the Prisma level; RLS/SQL functions not covered by that diff).
+- Merge order matters: Vercel deploys `main`, and the merged code writes
+  `requires_approval` on board creation → **board creation breaks in prod
+  if merged before the migration is applied.**
+- Recommendation: drop the `UPDATE` from the migration (schema-only,
+  existing templates keep current behaviour; adoption via the template
+  upgrade mechanism, T1), re-run CI, apply migration to prod (approval),
+  then merge.
+
+### L1 — Local environment (done 2026-12-03, `chore/local-supabase`)
+
+- Supabase CLI `3.5.0` pinned as devDependency (verified working with Docker
+  29.5 / Compose 5.1; matches Gymly's 3.x line; local Postgres 17.12 vs
+  production 17.6 — same major).
+- `supabase/config.jsonc`: `project_id: kelbara`, ports 55320–55329; edge
+  runtime, analytics, imgproxy, pooler off. Prisma migrations stay the
+  source of truth (Supabase migrations/seed disabled).
+- `docker-compose.local.yml`: Redis on 127.0.0.1:56379 (rate-limit tests).
+- `scripts/kelbara-db.ts` + `scripts/lib/env-profile.ts`: every DB command
+  explicitly loads and validates one profile; local profiles must target
+  127.0.0.1:55322 (rejects prod and Gymly's 54322); destructive local ops
+  also verify the `supabase_db_kelbara` container owns the port and the
+  project is unlinked; prod scripts need `*:prod` + `KELBARA_ALLOW_PROD=1`
+  + matching `KELBARA_PROD_PROJECT_REF` + typed confirmation; tests strip
+  prod overrides and `tests/setup.ts` re-checks independently.
+- **Fixed hazard:** `package.json#prisma.seed` used `.env.local`, so a
+  local `prisma migrate reset` would have seeded demo data into production.
+- `prisma/rls/apply.ts` (approved change): `RLS_ENV_FILE` required and
+  allow-listed, must match the process's `DIRECT_URL`, supports local
+  non-pooler usernames; prod behaviour unchanged.
+- Synthetic seed (`prisma/seed.ts`): 4 local Auth users, 2 workspaces, all
+  4 template types incl. an empty Blank board; uses the app's services.
+- Vitest projects `unit` (no env) / `integration` (local only).
+- **Validation:** local schema fingerprint vs production (read-only) —
+  identical: 210 columns, 26 RLS tables, 36 policies, 7 `app.*` functions,
+  9 enums, 83 indexes, realtime publication. Unit 55/55 with no DB env;
+  integration 98/98 on local; browser login as seeded admin → dashboard,
+  no cross-tenant data, 0 page errors.
+- Runbook: `docs/runbooks/local-development.md` (linked from README).
+
+### F2 — PR #12 corrected migration: local validation (2026-12-03)
+
+Branch `fix/template-signoff-schema-only` (from `feat/template-signoff`):
+migration is now schema-only (`ADD COLUMN requires_approval BOOLEAN NOT
+NULL DEFAULT false`); the backfill test is replaced by a guard test that
+fails if the migration ever contains UPDATE/INSERT/DELETE.
+
+| Check (local DB = production schema + synthetic data) | Result |
+|---|---|
+| PR #12 code **before** migration | ❌ board/template ops fail (`requires_approval does not exist`) — confirms "migrate first, then merge" |
+| Apply migration | ✅ only `20261204030000_…` applied |
+| Existing template config (32 rows, hash) | ✅ unchanged; 0 templates require approval |
+| Existing board columns (26 rows, hash) | ✅ byte-identical |
+| Currently deployed code (`main`) vs migrated schema | ✅ 98/98 integration tests |
+| PR #12 code vs migrated schema | ✅ 101/101 integration (98 + 3 sign-off template tests), 55/55 unit, tsc, lint, `next build` — on local branch `test/pr12-on-local-env` (PR #12 rebased onto `chore/local-supabase`; pushed PR history unchanged) |
+| tsc / lint on PR branch | ✅ / ✅ (1 pre-existing warning) |
+| CI + Vercel preview | ✅ green on `a27832b` (PR description updated to schema-only rollout) |
+
+**Backup (free plan has none):** before the prod migration, the owner runs
+a schema + data dump to a private location outside the repo, e.g.
+`npx supabase db dump --db-url "$DIRECT_URL" -f <private>/kelbara-schema.sql`
+and `… --data-only -f <private>/kelbara-data.sql` (loaded from
+`.env.local` in the owner's shell; contains customer data — never commit
+or copy into the local stack).
+
+**Rollback:** the column is additive with a default, and the deployed code
+never reads it. While PR #12's code is *not* deployed:
+`ALTER TABLE workflow_template_columns DROP COLUMN requires_approval;` and
+delete its `_prisma_migrations` row. After PR #12 is deployed, roll back
+the code first (Vercel instant rollback), then the column. No data is lost
+either way (no template uses the flag until someone opts in).
+
+**Production sequence (each step needs approval):** push the fix to
+`feat/template-signoff` → CI + Vercel preview green → backup → 
+`db:migrate:prod` → smoke-test prod board creation (old code, new schema)
+→ merge PR #12 → smoke-test board creation (new code).
+
+### S2 — Task edit / archive / restore / delete policy
+
+`cards.archived_at` already exists and every list query already filters
+`archivedAt: null`, so persistent archiving needs **no migration**.
+
+| Action | Who (now) | Who (after board access, M8) | Enforcement |
+|---|---|---|---|
+| Edit | Any active org member | Board EDITOR+ | service + RLS |
+| Archive | Any active org member | Board EDITOR+ | service; audit `CARD_UPDATED {archivedAt}` until dedicated enum values (M6) |
+| Restore | Any active org member | Board EDITOR+ | service; "Archived" list in board settings |
+| Permanent delete | **Org ADMIN only, and only an already-archived card** | Org ADMIN or board MANAGER | `assertAdmin` + `archivedAt` precondition in `card.delete` |
+
+Card detail "Delete" becomes "Archive"; permanent delete lives in the
+Archived list. Children of an archived parent stay live (unchanged
+SetNull semantics on hard delete).
+
+### S1/S2 — Implementation status (`fix/core-stability`, committed locally)
+
+Branch stack (local only, nothing pushed):
+`main` ← `chore/local-supabase` (`58bc54c`) ← `fix/core-stability`
+(`789280c` cards, `10089f5` cron SQL, then this roadmap update) ←
+`feat/phase1-dashboard` (next).
+
+| Item | Status | Notes |
+|---|---|---|
+| Parent loop check, any depth | ✅ | Recursive CTE over the proposed parent's ancestors (depth cap 1000) |
+| Concurrency | ✅ | Per-board `pg_advisory_xact_lock(hashtextextended('card-parent:'+boardId))`. **Only write path** for `parentCardId` is `updateCard` (the seed uses it too). Parents must be on the same board, checked after the lock; cards can't change board (and `moveCard` now rejects another board's column), so there's no cross-board bypass. Transaction-scoped: released on commit **and** rollback (tested: a failed attempt doesn't hold up the next one). Other boards aren't blocked (tested with a lock held on one board). The concurrency test fails with the lock removed |
+| Archive / restore | ✅ | Any member; audited as `CARD_UPDATED {archived}` |
+| Archived = read-only | ✅ | `loadWritableCard` is the single gate: card fields, parent, blocking, assignees, labels, approver and sign-off, comments (create, edit, delete incl. admin moderation), checklist (create, toggle, delete), custom field values, attachments (create, delete), and event automations. Cards on deleted boards are refused the same way, and so is creating a card on a deleted board. Reads, restore and admin delete still work. UI: panel sections disabled, title read-only |
+| Permanent delete | ✅ | Org ADMIN, archived card, `confirm: true`. Audit row keeps title and board |
+| Attachment cleanup | ✅ | Authorization, then DB delete and audit (paths recorded, `storageCleanup: "pending"`), **commit**, then `card.cleanupFiles` removes the files with the admin's session (storage RLS applies). A failed DB delete never touches files. A failed cleanup stays `pending`, is logged, and is listed under board settings → Archived cards with Retry. Cleanup is idempotent. Paths must be `<org>/<card>/<name>` (checked when recorded and again before removal). An upload the server refuses to record is removed by the client. Verified in the browser: real file uploaded → card deleted → 0 storage objects, status `done` |
+| Exclusion | ✅ | Board, search, My Work, dashboard counts, sub-tasks, rollups (single-card and board export now agree), due reminders, overdue automations. Cards on deleted boards are excluded from search, My Work, reminders and overdue automations |
+| Blocked since | ✅ | First `CARD_BLOCKED` after the latest `CARD_UNBLOCKED`. Column-driven blocks are now logged |
+| Board settings → Archived cards | ✅ | Restore (all) / Delete (admins) / pending file cleanups (admins) |
+
+Tests: unit 57/57, integration 121/121 (98 baseline + 23 new); typecheck,
+lint (0 errors, 1 old warning) and `next build` pass. Cron SQL tests
+were shown to fail against the old function definitions.
+
+**Production deployment needed separately (not applied):**
+`prisma/rls/011_due_reminders.sql` and `012_automation_runs.sql` changed
+(one `join boards … archived_at is null` each). After `fix/core-stability`
+merges, run `KELBARA_ALLOW_PROD=1 KELBARA_PROD_PROJECT_REF=<ref> npm run
+db:rls:prod` (re-creates the functions; idempotent; app_user's password
+is left alone when the production `DATABASE_URL` works). Needs explicit
+approval.
+
+**Known limitations**
+- The Storage upload itself is direct from the browser under storage
+  RLS (org folder only), so a crafted client can still put a file in its
+  org's folder for an archived card. It can't *register* it, and the
+  normal client removes refused uploads. Tightening needs a
+  storage-policy change (`004_storage.sql`, protected).
+- A cleanup that's never retried leaves files until an admin clicks
+  Retry. There's no scheduled sweep, by choice: no new background
+  infrastructure.
+- Archive/restore use `CARD_UPDATED`; dedicated audit actions wait for M6
+  (migration).
+- Navigation buttons inside the archived panel's disabled sections
+  (e.g. "Open parent") are disabled too.
+- Blocks applied by column moves before this change have no
+  "blocked since" date.
+
+### L2 — Several worktrees on one local stack
+
+- One `app_user` password per clone in `.git/kelbara-local/` (shared by
+  all worktrees, mode 600, never tracked). `apply.ts` accepts it only for
+  local env files, a local `KELBARA_ENV` and Kelbara local URLs. The
+  runner also checks the container owns port 55322. Production is
+  untouched, and a negative test confirms refusal with
+  `KELBARA_ENV=production`.
+- DB-changing commands and integration tests take a session advisory
+  lock, so they run one at a time. Verified: two worktrees started
+  `test:integration` together; one waited, both passed 121/121, and setup
+  in the new worktree didn't break the existing one.
+- The schema is shared across worktrees; `db:local:reset` before testing a
+  branch with different migrations (runbook).
+- `kelbara-wt/template-signoff` (`test/pr12-on-local-env`) predates this
+  tooling. Don't run `db:rls`/`setup` there, because its old `apply.ts`
+  would rotate the password again. Rebase or discard it after PR #12.
+
+### D1 — PR 1 Dashboard (`feat/phase1-dashboard`, uncommitted)
+
+Stacked on `fix/core-stability`. No migrations, no protected files.
+
+| Item | Done | Notes |
+|---|---|---|
+| Summary: Total / Open / Completed / Blocked / Overdue | ✅ | Open + Completed = Total. Blocked and Overdue are open tasks and overlap (shown explicitly). No "In progress" until 1.2b |
+| Board overview | ✅ | Wording is "% of tasks done", never project completion. Boards with no tasks show "No tasks yet"; boards with no Done column say nothing can count as completed. `floor`, so 100% means every task |
+| Upcoming deadlines | ✅ | Open tasks due today through +7 days |
+| Needs attention | ✅ | Overdue, Blocked (with blocked-since), Unassigned, Awaiting sign-off. Counts are exact, lists show 6 and say "Showing 6 of N. Open each board to see the rest" |
+| Recent activity | ✅ | Audit log, excluding archived tasks and deleted boards |
+| Navigation | ✅ | Blocked/Overdue tiles jump to their lists on the same page (`#attention-*`); task rows deep-link to the card (`?card=`). No filtered view is implied |
+| New task | ✅ | Board + column picker. Boards without columns (e.g. Blank) are listed but disabled, with a note to add a column; nothing is created automatically. Sign-off-gated columns aren't offered. Opens the new card on its board |
+| States | ✅ | Skeleton loading, error with Try again, no-boards empty state, empty states per section |
+| Exclusions | ✅ | Archived tasks and deleted boards everywhere (SQL and Prisma filters, plus RLS) |
+| Aggregation | ✅ | Per-board counts in one SQL `count(*) filter (…) group by board_id`; lists and counts are DB-side. Fixes A5. The old `dashboard.stats` (loaded every card) is replaced by `dashboard.overview` |
+| Identifiers | ✅ | `SHT.xx` removed (A3) |
+| Column names | ✅ | Only `isDoneColumn` / `isBlocked` / `requiresApproval` flags (tested with columns named "Queue"/"Shipped") |
+| Time zone | ✅ | The browser's IANA zone; its calendar date is sent as `today` and compared with `due_date::date` (due dates are calendar dates at UTC midnight). Re-evaluated when the tab regains focus. The server rejects dates more than a day from UTC |
+
+Tests: unit 67/67 (10 new in `dashboard-metrics.test.ts`), integration
+129/129 (8 new in `tests/dashboard.test.ts`, incl. tenant isolation,
+overlap, exclusions and viewer-date semantics); typecheck, lint and build
+pass. Browser: light, dark, phone (390px, no overflow), the New task flow
+incl. a Blank board, and a member account; 0 console or page errors.
+
+**Limitations:** there's no org or user time zone setting (it would need a
+migration), so the dashboard follows the viewer's device while email
+reminders and overdue automations use UTC dates. A task due today can be
+"overdue" for a viewer east of UTC before the cron agrees. Data loads
+client-side, because "today" depends on the browser, so there's no SSR
+for the dashboard body. Activity is the latest 12 entries, not paginated.
+
+### S3 / M8 — Board-level access control (design only — not implemented)
+
+- `Board.visibility` enum `WORKSPACE` (default; **every existing board**,
+  so zero behaviour change) | `RESTRICTED`.
+- `BoardMember(organizationId, boardId, userId, role VIEWER|EDITOR|MANAGER)`.
+- Effective role: org ADMIN → MANAGER on all boards. WORKSPACE board →
+  org MEMBER = EDITOR (today's behaviour). RESTRICTED → only `BoardMember`
+  rows (+ admins). External collaborators = org MEMBER whose boards are
+  restricted (a future GUEST org role can't see WORKSPACE boards).
+  `Contact` stays a non-login entity.
+- RLS: `app.readable_board_ids()` / `app.editable_board_ids()` (SECURITY
+  DEFINER, same pattern as `app.current_org_ids()`). To keep the
+  "single-table check" convention, denormalize `board_id` onto
+  `comments`, `checklist_items`, `attachments`, `card_assignees`,
+  `custom_field_values`, `card_labels`, `audit_logs` (additive + backfill).
+- Coverage: API (service `assertBoardAccess`), Postgres RLS, search /
+  dashboard / My Work / exports (inherit RLS), realtime (inherits RLS on
+  `cards`/`columns`), notifications (fan-out skips recipients without
+  access; reads filtered by card's board), attachments (storage policy
+  joins `attachments` row → board), related-task pickers (parent,
+  blocked-by, dependencies) only list readable cards.
+- Needs changes in `prisma/rls/` (owner approval required) and a
+  tenant/board isolation test per table.
+
+### T1 — Template versioning & opt-in upgrades (design)
+
+- Each code template gets `version: number`; seeded rows record
+  `WorkflowTemplate.sourceVersion` (additive, nullable → existing rows = 1).
+- New workspaces seed the latest version. Existing workspaces keep theirs.
+- Board-creation page shows "Template update available" to admins when
+  `sourceVersion < code version`, with a preview diff (columns, card types,
+  fields). Adopting updates **only that workspace's template row**; boards
+  are never changed. A separate, explicit per-board "apply" path may come
+  later (e.g. adopting status categories).
+
+### Phase 2 schema batch (design pending — files drafted, never auto-applied)
+
+| ID | Change | Notes |
+|---|---|---|
+| M1 | Stable board key: `Board.key` (unique per org) | Replaces SHT.NN display ordering; backfill from name initials + de-dupe |
+| M2 | Task IDs: `Board.nextCardNumber`, `Card.number`, `Card.key` | Atomic counter, never reused, backfill by `createdAt` |
+| M3 | `Card.ownerId` | No automatic owner backfill |
+| M4 | `CardDependency` | Migrate `blockedByCardId` rows; cycle check |
+| M5 | `Column.statusCategory` | Unlocks "In progress"; template-driven; existing boards null until set |
+| M6 | Audit enum values `CARD_ARCHIVED/RESTORED` | Optional polish over S2 |
+| M7 | Blocker metadata | `blockedSince` derivable from latest `CARD_BLOCKED` audit row → **no column needed** unless audit retention changes |
+| M8 | Board access | See S3 |
+| — | Workstreams | Evaluate first: labels are org-scoped; SELECT custom fields are per card type. Likely needs a board-scoped table — decision recorded with the batch |
+
+---
+
+## Tracker
+
+DB = database impact (None / Additive migration / Data backfill).
+
+### Phase 1 — Core UI & UX (P1)
+
+| ID | Feature | Existing | Proposed | Deps | DB | Impl |
+|---|---|---|---|---|---|---|
+| 1.1 | Preserve visual identity | ✅ tokens, blueprint grid, Plex Mono metadata | Reuse tokens; no new palette | — | None | ongoing |
+| 1.2 | Org dashboard redesign | 🟡 per-board open/blocked/overdue only | Header + summary strip (Total/Open/Completed/Blocked/Overdue), board overview w/ completion %, upcoming deadlines, needs attention (overdue/blocked/unassigned/awaiting sign-off), recent activity from AuditLog. Aggregate in SQL (`groupBy`/`count`), not JS. "In progress" waits on 1.5b | — | None | ⬜ |
+| 1.2b | "In progress" metric | ❌ no column semantics beyond done/blocked/sign-off | Nullable `Column.statusCategory` enum (TODO/IN_PROGRESS/REVIEW/DONE) set by templates and editable in column settings; existing boards stay null (counted as Open) unless an explicit backfill is approved | 3.1 | Additive migration (+ optional backfill) | ⏸ |
+| 1.3 | Sidebar & navigation | 🟡 5 nav items, search, bell, mobile drawer | Collapsible (icon rail), board quick list, recent boards, pinned boards. Recent/pinned in localStorage for v1 (per-device) — server-side favourites is a later additive table | — | None (v1) | ⬜ |
+| 1.4 | Board header | 🟡 separate link buttons for Backlog/Calendar/Timeline/Manage columns | Shared `BoardHeader`: name, description, view tabs (Board · Backlog · Calendar · Timeline; a List tab only once 2.1 ships), settings menu (columns, card types, fields, automations, save as template), primary "New task" | — | None | ⬜ |
+| 1.5 | Kanban improvements | 🟡 dnd, counts, w-72 columns | ~280px columns, sticky headers, truncation + tooltip, collapsible columns, empty-column state, compact density toggle (localStorage) | 1.4 | None | ⬜ |
+| 1.5a | Progress bar accuracy (A2) | 🔧 | Done segments in success, open segments in neutral shades, explicit "N of M done · P%" label | — | None | ⬜ |
+| 1.6 | Card redesign | 🟡 type, priority, due, checklist, subtasks, comments, assignees, blocked, sign-off | Add overdue badge (not colour-only), attachment count, quick-action menu (priority, assign, move, archive). Task ID once 2.2 lands. Board-level metadata config later (needs board settings JSON) | 2.2 | None (v1) | ⬜ |
+| 1.7 | Task detail panel | 🟡 all listed fields exist in one long panel | Header w/ status (column) select + "More" menu (delete behind confirm, archive); primary properties grid; searchable member picker replacing pill list; collapsible sections; blocked reason/blocking card/blocked-since (since = latest CARD_BLOCKED audit row, no migration) | — | None | ⬜ |
+
+### Phase 2 — Core PM capabilities (P2)
+
+| ID | Feature | Existing | Proposed | Deps | DB | Impl |
+|---|---|---|---|---|---|---|
+| 2.1 | List / Table view | 🟡 Backlog: sort/filter/CSV, read-only | Evolve Backlog into List: inline edit, grouping, column visibility, multi-select + bulk status/priority/assign/archive, persisted prefs | 1.4 | None | ⬜ |
+| 2.2 | Human-readable IDs | ❌ | `Board.keyPrefix` (unique per org), `Board.nextCardNumber` counter incremented atomically (`UPDATE … RETURNING`), `Card.number`; display `PREFIX-NNN`. Never reused (counter, not max). Moving boards keeps original key (stored `Card.key` string) — no silent renames. Prefix change affects new cards only. Backfill by `createdAt` | — | Additive migration + backfill | ⏸ |
+| 2.3 | Workstreams | ❌ (labels are org-scoped, free-form) | Board-scoped `Workstream` table (name, colour, position) + nullable `Card.workstreamId`. Labels stay as cross-cutting tags. Rejected alternative: a SELECT custom field — those are per card type, so can't be board-wide | 3.1 | New table + RLS + isolation test | ⏸ |
+| 2.4 | Responsible owner | ❌ (multi-assignee only) | Nullable `Card.ownerId` (User). Existing cards stay owner-less; optional one-off backfill "sole assignee → owner" only on approval | — | Additive migration | ⏸ |
+| 2.5 | Dependencies | 🟡 single `blockedByCardId` | `CardDependency(fromCardId, toCardId, type: BLOCKS/RELATES)`; predecessor/successor = BLOCKS read both ways. Self/cycle checks (recursive CTE), same-org enforcement, warn-on-complete. Migrate `blockedByCardId` rows in, keep the column read-compatible for a release | — | New table + RLS + backfill | ⏸ |
+| 2.6 | Subtasks | ✅ parent/child, progress, rollups | Fix A1 (full ancestor walk); "Add subtask" inline in panel; clearer checklist vs subtask labelling | — | None | ⬜ |
+| 2.7 | My Work | 🟡 assigned-to-me list, filters | Sections: due today / upcoming / overdue / blocked / awaiting my sign-off / recently completed; owned-by-me after 2.4 | 2.4 | None | ⬜ |
+| 2.8 | CSV import/export | 🟡 export only (Backlog) | Import wizard: map columns → preview → validate (unknown users/columns are errors, never auto-created) → result report. Export filtered/selected from List | 2.1 | None | ⬜ |
+
+### Phase 3 — Templates (P3)
+
+| ID | Feature | Existing | Proposed | Deps | DB | Impl |
+|---|---|---|---|---|---|---|
+| 3.1 | Template architecture | 🟡 data-driven rows for columns + card types | Extend `WorkflowTemplate` with: column `statusCategory`, card-type custom-field definitions, workstreams, default view, icon, use cases. TS seed files stay the spec | 1.2b, 2.3 | Additive (template tables) | ⏸ |
+| 3.2 | Construction template | 🟡 6 columns incl. combined Blocked/Inspection & Punch List columns; 3 card types | New-board defaults per brief (5 columns, 10 types, type-scoped optional fields). Existing boards untouched. Existing orgs' built-in row: update only on approval (A6) | 3.1 | Template-row data update | ⏸ |
+| 3.3 | Software template | 🟡 6 columns, 3 types | Columns/types per brief; story points/sprint/severity/etc. as optional custom fields. **No sprint entity** — explicitly excluded by `docs/roadmap/README.md`; revisit separately | 3.1 | Template-row data update | ⏸ |
+| 3.4 | General PM template | 🟡 4 columns, 3 types | Add Meeting/Decision/Approval/Deliverable types + optional fields | 3.1 | Template-row data update | ⏸ |
+| 3.5 | Blank | ✅ | Better empty-board onboarding (suggest columns inline) | 1.4 | None | ⬜ |
+| 3.6 | New Board UX | 🟡 template cards, "Sprint Board" placeholder | Column/type preview, use cases, context placeholder, optional prefix/description | 2.2 | None | ⬜ |
+
+### Phase 4 — Advanced (P4)
+
+| ID | Feature | Existing | Proposed | DB | Impl |
+|---|---|---|---|---|---|
+| 4.1 | Recurring tasks | ❌ | `RecurrenceRule` + daily cron generation keyed `(ruleId, occurrenceDate)` unique → idempotent | New table + cron | ⬜ |
+| 4.2 | Notifications | 🟡 assign/comment/mention/due/overdue/approval/automation | Preferences table; blocked + dependency-resolved types; digest de-dupe | Additive | ⬜ |
+| 4.3 | Board reporting | 🟡 progress bar only | Status/workstream/owner breakdowns from live data; trends need history (AuditLog CARD_MOVED) | None | ⬜ |
+| 4.4 | Timeline | 🟡 bars on date axis | Dependency lines, grouping, today line, zoom, unscheduled tray | None | ⬜ |
+| 4.5 | Budget | 🟡 NUMBER/FORMULA/ROLLUP fields can already model cost | Board-level cost summary over designated fields; admin-only visibility needs a field-level permission flag | Additive | ⬜ |
+| 4.6 | Custom templates | 🟡 Save-as-template (columns + types) | Include fields/workstreams/view prefs once 3.1 lands | via 3.1 | ⬜ |
+
+### Phase 5 — Production readiness (continuous)
+
+| ID | Item | Status |
+|---|---|---|
+| 5.1 | Security: tenant isolation tests per new table; markdown is `react-markdown` without raw HTML (safe default URL transform) ✅; CSV formula guard ✅; consider admin-only or creator-only hard delete (A9) | ongoing |
+| 5.2 | DB safety: additive migrations only, migration files written but **never applied without approval**; no template auto-replacement on existing boards | ongoing |
+| 5.3 | Performance: SQL aggregation for dashboard (A5); List view virtualization if boards exceed ~500 cards | ⬜ |
+| 5.4 | A11y: status/priority never colour-only; keyboard dnd already announced; menus need focus management | ongoing |
+| 5.5 | Tests: fix A4; integration tests per migration; Playwright lifecycle E2E (not yet in repo) | ⬜ |
+
+---
+
+## Decisions & approvals log
+
+| Date | Decision | Status |
+|---|---|---|
+| 2026-12-03 | Phase 1 ships **without schema changes**; anything needing a migration is grouped into Phase 2 "schema batch" for one approval | approved |
+| 2026-12-03 | Prod Supabase (free tier, real 5Spice data) is production; integration tests, resets, seeds and migrations run against a local Supabase stack only; $0 infra | approved |
+| 2026-12-03 | Board-level access control moved up: design now (S3), implement in schema batch | approved |
+| 2026-12-03 | Archive over delete; permanent delete admin-only (S2) | proposed |
+| 2026-12-03 | Workstreams: evaluate labels/custom fields before a new table | approved (evaluation pending) |
+| 2026-12-03 | Sprints stay out (prior positioning decision); software fields via custom fields | proposed |
+| 2026-12-03 | Recent/pinned boards in localStorage for v1, keyed by user + workspace; cross-device sync later | approved |
+| 2026-12-03 | No List tab until the List view exists | approved |
+
+## Real-world validation scenarios (5Spice)
+
+Use as manual/E2E scripts against a **test org only** — never create or
+modify boards in the live 5Spice organization automatically. Scenarios:
+Plano Construction (Construction), Plano Opening Readiness and Murphy
+Operations (General PM), IT & Systems (Software or General PM). Task lists
+as given in the brief.

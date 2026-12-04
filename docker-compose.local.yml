@@ -1,0 +1,12 @@
+# Local-only services that the Supabase CLI stack doesn't provide.
+# Started/stopped by `npm run db:local:start` / `db:local:stop`.
+# Bound to 127.0.0.1 only; nothing here is exposed beyond this machine.
+name: kelbara-local
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: kelbara_redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:56379:6379"
+    restart: unless-stopped
