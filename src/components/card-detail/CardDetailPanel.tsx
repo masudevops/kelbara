@@ -302,6 +302,7 @@ export function CardDetailPanel({
           {
             id: tempId(),
             organizationId: card?.organizationId ?? "",
+            boardId: card?.boardId ?? null,
             cardId,
             authorId: me.id,
             author: me,
@@ -350,6 +351,7 @@ export function CardDetailPanel({
           {
             id: tempId(),
             organizationId: c.organizationId,
+            boardId: c.boardId,
             cardId,
             text: input.text,
             isDone: false,

@@ -39,11 +39,16 @@ import {
 } from "./lib/env-profile";
 import { backupDatabase, applySqlFiles, resolveRlsFiles, liveTableCounts } from "./lib/db-ops";
 import {
+  splitSqlStatements,
   assertApprovedRlsSql,
   assertNonDestructiveMigration,
   logOperation,
   pendingMigrations,
   requireRecentVerifiedBackup,
+  NONINTERACTIVE_SQL_BACKFILLS,
+  assertBoardIdOnlyBackfill,
+  loadSqlBackfill,
+  runChecks,
 } from "./lib/prod-safety";
 import { provisionQa } from "./lib/qa";
 
@@ -226,6 +231,37 @@ async function assertDataPreserved(
   console.log(`  data preserved: ${before.size} tables, row counts unchanged or growing only by live traffic`);
 }
 
+/// Reviewed SQL backfill: integrity pre-checks (stop on any inconsistency),
+/// one transaction, post-checks, and no table losing rows.
+async function runSqlBackfill(directUrl: string, name: string, backfill: ReturnType<typeof loadSqlBackfill>) {
+  const client = new Client({ connectionString: directUrl });
+  await client.connect();
+  try {
+    const pre = await runChecks(client, backfill.checks, "pre");
+    if (pre.length > 0) throw new EnvGuardError(`Data inconsistencies found; nothing changed:\n  - ${pre.join("\n  - ")}`);
+    console.log(`  pre-checks: ${backfill.checks.filter((c) => c.phase === "pre").length} passed`);
+    const before = await liveTableCounts(directUrl);
+    await client.query("begin");
+    try {
+      let updated = 0;
+      for (const statement of splitSqlStatements(backfill.sql)) {
+        const res = await client.query(statement);
+        updated += res.rowCount ?? 0;
+      }
+      const post = await runChecks(client, backfill.checks, "post");
+      if (post.length > 0) throw new EnvGuardError(`Post-checks failed; rolled back:\n  - ${post.join("\n  - ")}`);
+      await client.query("commit");
+      console.log(`  ${name}: ${updated} row(s) updated; post-checks: ${backfill.checks.filter((c) => c.phase === "post").length} passed`);
+    } catch (err) {
+      await client.query("rollback").catch(() => {});
+      throw err;
+    }
+    await assertDataPreserved(directUrl, before, { allowGrowth: true });
+  } finally {
+    await client.end();
+  }
+}
+
 async function prod(op: string | undefined, rest: string[]) {
   const nonInteractive = !process.stdin.isTTY;
   switch (op) {
@@ -300,6 +336,21 @@ async function prod(op: string | undefined, rest: string[]) {
       await applySqlFiles({ directUrl: env.DIRECT_URL!, files, referenceUrl });
       await assertDataPreserved(env.DIRECT_URL!, before, { allowGrowth: true });
       logOperation({ op: "sql", phase: "done", projectRef, files: rest });
+      return;
+    }
+    case "backfill-sql": {
+      const name = rest[0] ?? "";
+      const backfill = loadSqlBackfill(name);
+      assertBoardIdOnlyBackfill(backfill.sql);
+      if (nonInteractive && !NONINTERACTIVE_SQL_BACKFILLS.has(name)) {
+        throw new EnvGuardError(`Backfill ${name} isn't approved for non-interactive runs.`);
+      }
+      const { env, projectRef } = loadProductionEnv();
+      await confirmProductionOperation(projectRef, `run backfill ${name} (${backfill.checksum})`, `backfill-sql:${name}@${backfill.checksum}`);
+      const backup = requireRecentVerifiedBackup(projectRef);
+      logOperation({ op: "backfill-sql", phase: "start", projectRef, name, checksum: backfill.checksum, backup: backup.dir });
+      await runSqlBackfill(env.DIRECT_URL!, name, backfill);
+      logOperation({ op: "backfill-sql", phase: "done", projectRef, name, checksum: backfill.checksum });
       return;
     }
     case "qa-account": {
@@ -407,6 +458,14 @@ async function main() {
       const files = resolveRlsFiles(rest);
       await acquireLocalDbLock(buildLocalEnv("development"), "apply SQL");
       await applySqlFiles({ directUrl: buildLocalEnv("development").DIRECT_URL!, files });
+      return;
+    }
+
+    case "backfill-sql": {
+      const backfill = loadSqlBackfill(rest[0] ?? "");
+      assertBoardIdOnlyBackfill(backfill.sql);
+      await acquireLocalDbLock(buildLocalEnv("development"), "backfill");
+      await runSqlBackfill(buildLocalEnv("development").DIRECT_URL!, rest[0], backfill);
       return;
     }
 

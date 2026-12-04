@@ -94,6 +94,10 @@ const DESTRUCTIVE = /\b(DROP|DELETE|TRUNCATE|UPDATE|RENAME|REVOKE)\b|\bALTER\s+C
 /// (no DROP / DELETE / TRUNCATE / UPDATE / RENAME / REVOKE / type change).
 export function assertNonDestructiveMigration(name: string, sql: string) {
   for (const statement of splitSqlStatements(sql)) {
+    // A trigger definition is additive; its event list ("INSERT OR UPDATE
+    // OF …") isn't an UPDATE. Trigger function bodies are reviewed with the
+    // migration like any other function body.
+    if (/^create\s+(or\s+replace\s+)?trigger\b/i.test(statement)) continue;
     const match = DESTRUCTIVE.exec(outerText(statement));
     if (match) {
       throw new EnvGuardError(
@@ -225,4 +229,63 @@ export function logOperation(entry: Record<string, unknown>) {
   fs.mkdirSync(BACKUP_ROOT, { recursive: true, mode: 0o700 });
   const line = JSON.stringify({ at: new Date().toISOString(), ...entry });
   fs.appendFileSync(path.join(BACKUP_ROOT, "prod-operations.log"), `${line}\n`, { mode: 0o600 });
+}
+
+// ---------------------------------------------------------------------------
+// Reviewed SQL backfills (checksum-bound approvals)
+// ---------------------------------------------------------------------------
+
+const BACKFILLS_DIR = path.join(REPO_ROOT, "prisma", "backfills");
+
+/// Backfills that may run non-interactively. Approval is additionally bound
+/// to the files' checksum, so an edited backfill needs a new approval.
+export const NONINTERACTIVE_SQL_BACKFILLS = new Set(["2026-12-board-ids"]);
+
+export function loadSqlBackfill(name: string) {
+  if (!/^[0-9]{4}-[0-9]{2}-[a-z0-9-]+$/.test(name)) throw new EnvGuardError(`Not a backfill name: ${name}`);
+  const sqlPath = path.join(BACKFILLS_DIR, `${name}.sql`);
+  const checkPath = path.join(BACKFILLS_DIR, `${name}.check.sql`);
+  if (!fs.existsSync(sqlPath) || !fs.existsSync(checkPath)) {
+    throw new EnvGuardError(`Backfill ${name} needs prisma/backfills/${name}.sql and ${name}.check.sql`);
+  }
+  const sql = fs.readFileSync(sqlPath, "utf8");
+  const checks = fs.readFileSync(checkPath, "utf8");
+  const checksum = crypto.createHash("sha256").update(sql).update("\0").update(checks).digest("hex").slice(0, 12);
+  return { sql, checks: parseChecks(checks), checksum };
+}
+
+/// `-- pre: label` / `-- post: label` followed by one query returning a count.
+export function parseChecks(text: string): { phase: "pre" | "post"; label: string; query: string }[] {
+  const out: { phase: "pre" | "post"; label: string; query: string }[] = [];
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = /^--\s*(pre|post):\s*(.+)$/.exec(lines[i]);
+    if (!m) continue;
+    const query = lines[i + 1]?.trim();
+    if (!query || !/^select count\(\*\)/i.test(query)) throw new EnvGuardError(`Check "${m[2]}" must be one "select count(*)" line.`);
+    out.push({ phase: m[1] as "pre" | "post", label: m[2].trim(), query: query.replace(/;$/, "") });
+  }
+  return out;
+}
+
+/// Only `UPDATE <table> [alias] SET board_id = … WHERE … board_id IS NULL`:
+/// fills one derived column, never overwrites a value, never deletes.
+export function assertBoardIdOnlyBackfill(sql: string) {
+  for (const s of splitSqlStatements(sql).map((x) => x.replace(/\s+/g, " "))) {
+    const ok =
+      /^update [a-z_]+ [a-z_]+ set board_id = [a-z_]+\.board_id from [a-z_]+ [a-z_]+ where .*\b[a-z_]+\.board_id is null$/i.test(s) &&
+      !/,\s*[a-z_]+\s*=/i.test(s.split(" from ")[0]);
+    if (!ok) throw new EnvGuardError(`Backfill statement outside the reviewed shape: "${s.slice(0, 90)}…"`);
+  }
+}
+
+/// Runs the checks for one phase; returns the failures.
+export async function runChecks(client: Client, checks: ReturnType<typeof parseChecks>, phase: "pre" | "post") {
+  const failures: string[] = [];
+  for (const c of checks.filter((x) => x.phase === phase)) {
+    const { rows } = await client.query<{ count: string }>(c.query);
+    const n = Number(rows[0]?.count ?? 0);
+    if (n !== 0) failures.push(`${c.label}: ${n}`);
+  }
+  return failures;
 }
