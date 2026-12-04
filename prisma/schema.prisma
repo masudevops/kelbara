@@ -74,6 +74,7 @@ enum NotificationType {
   OVERDUE
   APPROVAL_REQUESTED // sign-off workflow (Epic 16)
   CARD_APPROVED
+  MENTION // @mentioned in a comment (Epic 19)
 }
 
 /// Only one action exists today (MVP scope matches the exact "when moved

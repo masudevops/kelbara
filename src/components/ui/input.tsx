@@ -1,7 +1,9 @@
-import type { InputHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+// ComponentProps (not InputHTMLAttributes) so `ref` passes through —
+// React 19 treats ref as a plain prop (used by MentionInput).
+export function Input({ className, ...props }: ComponentProps<"input">) {
   return (
     <input
       className={cn(

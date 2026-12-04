@@ -39,6 +39,8 @@ status as stories land; don't let this drift out of sync with reality.
 | 15 | [Due-date reminders](./15-due-reminders.md) | Additive (2 enum values) + SQL function | Medium |
 | 16 | [Sign-off workflow](./16-signoff-workflow.md) | Additive (enum values + FK/index) | Medium |
 | 17 | [Richer automations](./17-richer-automations.md) | Additive (enums, columns, `automation_runs` table) + SQL function | Medium |
+| 18 | [Visual polish](./18-visual-polish.md) | No | Low–medium |
+| 19 | [@mentions in comments](./19-mentions.md) | Additive (1 enum value) | Low–medium |
 
 Ordered by risk/value, not strict priority — 1 and 2 are safe enough to do
 back-to-back before checking in; 5–7 each touch enough surface area that

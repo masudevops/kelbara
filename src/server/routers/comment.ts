@@ -7,7 +7,8 @@ import {
   deleteCommentSchema,
 } from "@/schemas/comment.schema";
 import { createComment, updateComment, deleteComment } from "../services/comment.service";
-import { notifyNewComment } from "../services/notification.service";
+import { notifyMentions, notifyNewComment } from "../services/notification.service";
+import { extractMentionIds } from "@/lib/mentions";
 import { assertAdmin } from "../permissions";
 import { checkRateLimit, RateLimitExceededError } from "@/lib/ratelimit";
 
@@ -42,10 +43,17 @@ export const commentRouter = router({
       body: input.body,
     });
 
+    const mentioned = await notifyMentions(ctx.db, {
+      cardId: input.cardId,
+      authorId: ctx.userId,
+      body: input.body,
+      userIds: extractMentionIds(input.body),
+    });
     await notifyNewComment(ctx.db, {
       cardId: input.cardId,
       authorId: ctx.userId,
       body: input.body,
+      skipUserIds: mentioned,
     });
 
     return comment;
@@ -65,7 +73,17 @@ export const commentRouter = router({
       throw new TRPCError({ code: "FORBIDDEN", message: "You can only edit your own comments." });
     }
 
-    return updateComment(ctx.db, { commentId: input.commentId, body: input.body });
+    const updated = await updateComment(ctx.db, { commentId: input.commentId, body: input.body });
+
+    // Only people newly mentioned by this edit hear about it — fixing a
+    // typo shouldn't re-notify everyone already mentioned.
+    const before = new Set(extractMentionIds(comment.body));
+    const added = extractMentionIds(input.body).filter((id) => !before.has(id));
+    if (added.length > 0) {
+      await notifyMentions(ctx.db, { cardId: comment.cardId, authorId: ctx.userId, body: input.body, userIds: added });
+    }
+
+    return updated;
   }),
 
   /// Author can always delete their own comment; an admin can delete
