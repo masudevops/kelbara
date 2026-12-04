@@ -11,6 +11,8 @@ import { PRIORITY_META } from "./types";
 
 type MyWorkCard = {
   id: string;
+  key: string | null;
+  number: number | null;
   organizationId: string;
   boardId: string;
   columnId: string;
