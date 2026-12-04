@@ -4,6 +4,7 @@ import { generateKeyBetween } from "fractional-indexing";
 import { writeAuditLog } from "./audit.service";
 import { requireBoardAccess } from "../board-access";
 import { isAttachmentPathFor, removeAttachmentFiles } from "./attachment.service";
+import type { ImportDraft } from "@/lib/csvImport";
 
 /// Sign-off gate (Epic 16): a card can only enter a requiresApproval
 /// column once its named approver has signed off. Lives here, not in the
@@ -683,4 +684,90 @@ export async function setCardApproval(
   });
 
   return { card: updated, changed: true };
+}
+
+/// CSV import (roadmap 2.8): creates validated drafts on one board, in the
+/// caller's transaction, so an import lands completely or not at all. Each
+/// task gets a normal ID, position (appended to its column, in file order)
+/// and CARD_CREATED audit entry tagged with the source. Imports don't send
+/// assignment notifications or run automations: a 200-row file would
+/// otherwise flood people's inboxes.
+export async function importCards(
+  db: Prisma.TransactionClient,
+  params: {
+    organizationId: string;
+    actorId: string;
+    boardId: string;
+    drafts: ImportDraft[];
+  },
+) {
+  const columnIds = [...new Set(params.drafts.map((d) => d.columnId))];
+  const [columns, fallbackTypeId] = await Promise.all([
+    db.column.findMany({ where: { id: { in: columnIds }, boardId: params.boardId } }),
+    defaultCardTypeId(db, params.boardId),
+  ]);
+  const columnById = new Map(columns.map((c) => [c.id, c]));
+  const lastPosition = new Map<string, string | null>();
+  for (const id of columnIds) {
+    const last = await db.card.findFirst({ where: { columnId: id }, orderBy: { position: "desc" }, select: { position: true } });
+    lastPosition.set(id, last?.position ?? null);
+  }
+
+  const created: { id: string; key: string }[] = [];
+  for (const draft of params.drafts) {
+    const column = columnById.get(draft.columnId);
+    if (!column) throw new TRPCError({ code: "BAD_REQUEST", message: "That column isn't on this board." });
+    assertCanEnterColumn(null, column);
+    const position = generateKeyBetween(lastPosition.get(column.id) ?? null, null);
+    lastPosition.set(column.id, position);
+    const isBlocked = draft.isBlocked ?? column.isBlockedColumn;
+    const card = await db.card.create({
+      data: {
+        organizationId: params.organizationId,
+        boardId: params.boardId,
+        columnId: column.id,
+        cardTypeId: draft.cardTypeId ?? fallbackTypeId,
+        title: draft.title,
+        description: draft.description,
+        priority: draft.priority,
+        startDate: draft.startDate,
+        dueDate: draft.dueDate,
+        location: draft.location,
+        isBlocked,
+        blockedReason: isBlocked ? draft.blockedReason : null,
+        position,
+        createdById: params.actorId,
+      },
+      select: { id: true, key: true },
+    });
+    if (draft.assignees.length > 0) {
+      await db.cardAssignee.createMany({
+        data: draft.assignees.map((a) => ({
+          organizationId: params.organizationId,
+          boardId: params.boardId,
+          cardId: card.id,
+          ...a,
+        })),
+      });
+    }
+    if (draft.labelIds.length > 0) {
+      await db.cardLabel.createMany({
+        data: draft.labelIds.map((labelId) => ({ cardId: card.id, boardId: params.boardId, labelId })),
+      });
+    }
+    if (draft.ownerId) {
+      await db.card.update({ where: { id: card.id }, data: { ownerId: draft.ownerId } });
+    }
+    await writeAuditLog(db, {
+      organizationId: params.organizationId,
+      actorId: params.actorId,
+      action: "CARD_CREATED",
+      entityType: "card",
+      entityId: card.id,
+      cardId: card.id,
+      metadata: { source: "csv-import" },
+    });
+    created.push(card);
+  }
+  return created;
 }

@@ -13,6 +13,7 @@ import {
   listAssignedToMeSchema,
   setCardApproverSchema,
   setCardOwnerSchema,
+  importCardsSchema,
   approveCardSchema,
   setCardArchivedSchema,
   listArchivedCardsSchema,
@@ -28,6 +29,7 @@ import {
   setCardAssignees,
   setCardApprover,
   setCardOwner,
+  importCards,
   setCardApproval,
   setCardArchived,
   loadWritableCard,
@@ -43,6 +45,7 @@ import {
 } from "../services/notification.service";
 import { assertAdmin } from "../permissions";
 import { canUserReadBoard, getBoardAccess, requireBoardAccess } from "../board-access";
+import { resolveImportRows } from "@/lib/csvImport";
 
 const cardInclude = {
   cardType: true,
@@ -141,6 +144,47 @@ export const cardRouter = router({
       cardTypeId: input.cardTypeId,
       priority: input.priority,
     });
+  }),
+
+  /// CSV import (roadmap 2.8). Needs edit access to the board. People can be
+  /// owners/assignees only if they can see the board; statuses, types and
+  /// labels must already exist. With dryRun (or any error) nothing is written.
+  importCsv: protectedProcedure.input(importCardsSchema).mutation(async ({ ctx, input }) => {
+    const board = await ctx.db.board.findUnique({ where: { id: input.boardId } });
+    if (!board) throw new TRPCError({ code: "NOT_FOUND" });
+    if (board.archivedAt) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This board has been deleted." });
+    }
+    await requireBoardAccess(ctx.db, board.id, ctx.userId, "edit");
+
+    const [columns, cardTypes, labels, memberships, contacts] = await Promise.all([
+      ctx.db.column.findMany({ where: { boardId: board.id }, orderBy: { position: "asc" } }),
+      ctx.db.cardType.findMany({ where: { boardId: board.id }, select: { id: true, name: true } }),
+      ctx.db.label.findMany({ where: { organizationId: board.organizationId }, select: { id: true, name: true } }),
+      ctx.db.membership.findMany({
+        where: { organizationId: board.organizationId, status: "ACTIVE" },
+        select: { userId: true, user: { select: { email: true, fullName: true } } },
+      }),
+      ctx.db.contact.findMany({ where: { organizationId: board.organizationId }, select: { id: true, name: true } }),
+    ]);
+    const people = [];
+    for (const m of memberships) {
+      if (await canUserReadBoard(ctx.db, m.userId, board.id)) {
+        people.push({ userId: m.userId, email: m.user.email, fullName: m.user.fullName });
+      }
+    }
+
+    const { drafts, errors } = resolveImportRows(input.rows, { columns, cardTypes, labels, people, contacts });
+    if (input.dryRun || errors.length > 0) {
+      return { valid: drafts.length, errors, created: [] as { id: string; key: string }[] };
+    }
+    const created = await importCards(ctx.db, {
+      organizationId: board.organizationId,
+      actorId: ctx.userId,
+      boardId: board.id,
+      drafts,
+    });
+    return { valid: drafts.length, errors, created };
   }),
 
   update: protectedProcedure.input(updateCardSchema).mutation(async ({ ctx, input }) => {

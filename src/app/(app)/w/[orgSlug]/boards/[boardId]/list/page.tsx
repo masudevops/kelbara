@@ -31,6 +31,7 @@ export default async function ListPage({
         <ListView
           canEdit={board.access.canEdit}
           boardId={boardId}
+          boardName={board.name}
           statuses={board.columns.map((c) => ({ id: c.id, name: c.name, requiresApproval: c.requiresApproval }))}
           cardTypes={cardTypes}
           members={members}

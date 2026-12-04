@@ -28,3 +28,52 @@ export function downloadCsv(fileName: string, csv: string) {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+/// RFC 4180 reader for imports (roadmap 2.8): quoted fields, doubled
+/// quotes, commas and line breaks inside quotes, CRLF or LF, an optional
+/// UTF-8 BOM. Fully blank lines are skipped. A leading apostrophe that
+/// csvCell added to neutralise a formula is removed again, so exported
+/// files round-trip.
+export function parseCsv(text: string): string[][] {
+  const src = text.startsWith("﻿") ? text.slice(1) : text;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = "";
+  let quoted = false;
+  let i = 0;
+  const endField = () => {
+    row.push(/^'[=+\-@\t\r]/.test(field) && !NUMERIC.test(field.slice(1)) ? field.slice(1) : field);
+    field = "";
+  };
+  const endRow = () => {
+    endField();
+    if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+    row = [];
+  };
+  while (i < src.length) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i += 2;
+          continue;
+        }
+        quoted = false;
+      } else {
+        field += ch;
+      }
+      i++;
+      continue;
+    }
+    if (ch === '"' && field === "") quoted = true;
+    else if (ch === ",") endField();
+    else if (ch === "\n" || ch === "\r") {
+      endRow();
+      if (ch === "\r" && src[i + 1] === "\n") i++;
+    } else field += ch;
+    i++;
+  }
+  if (field !== "" || row.length > 0) endRow();
+  return rows;
+}
