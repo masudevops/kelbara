@@ -1,10 +1,6 @@
 -- AlterTable
+-- Schema only. Existing workspaces' templates (and every existing board)
+-- keep their current configuration: the column defaults to false, so no
+-- template starts requiring sign-off unless a workspace opts in. Only
+-- newly seeded built-in templates get the Construction "Complete" gate.
 ALTER TABLE "workflow_template_columns" ADD COLUMN     "requires_approval" BOOLEAN NOT NULL DEFAULT false;
-
-
--- Existing workspaces' built-in Construction template gets the same
--- default as newly seeded ones. Only affects boards created from it
--- from now on; existing boards' columns are untouched.
-UPDATE "workflow_template_columns" SET "requires_approval" = true
-WHERE "name" = 'Complete'
-  AND "template_id" IN (SELECT "id" FROM "workflow_templates" WHERE "key" = 'CONSTRUCTION');
