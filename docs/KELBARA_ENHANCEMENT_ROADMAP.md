@@ -84,11 +84,11 @@ DB-touching step below runs **locally only** until explicitly approved.
 
 | Order | Track | Branch | Scope | DB impact | Status |
 |---|---|---|---|---|---|
-| 0a | Merge PR #12 | `feat/template-signoff` → `main` | See F1 / F2 | Prod migration first | 🔄 schema-only fix, `main` merged in, CI + preview green, 132/132 locally; ⏸ **owner runs** verified backup + `db:migrate:prod` (needs interactive terminal) |
+| 0a | Merge PR #12 | `feat/template-signoff` → `main` | See F1 / F2 | Prod migration first | ✅ released 2026-12-04: verified backup → migration → merge `2099be1` |
 | 0b | Local dev/test env | `chore/local-supabase` | See L1, L2 | Local only | ✅ released: PR #13 (`475715f`), #16 (`91a0b5a`) |
-| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None; cron SQL functions changed | ✅ released: PR #14 (`10a36af`); ⏸ `db:sql:prod -- 011 012` with the PR #12 backup |
+| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None; cron SQL functions changed | ✅ released: PR #14 (`10a36af`); SQL functions applied to production 2026-12-04 |
 | 2 | PR 1 Dashboard | `feat/phase1-dashboard` | 1.2 | None | ✅ released: PR #15 (`382c7a5`) |
-| 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 — **no List tab until 2.1 exists** | None | 🔄 PR open (see B1) |
+| 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 | None | ✅ released: PR #17 (`4d4bbce`) |
 | 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ⬜ |
 | 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | ⬜ |
 | 6 | Migration batch (design → approval → local → prod) | `feat/schema-batch-1` | M1–M8 below | Additive | ⬜ design |
@@ -303,13 +303,44 @@ for the dashboard body. Activity is the latest 12 entries, not paginated.
 | 2026-12-04 | #14 | `10a36af` | Core stability (S1/S2) | ✅ deployed; cron SQL functions **not yet** applied |
 | 2026-12-04 | #15 | `382c7a5` | Dashboard redesign (D1) | ✅ deployed; public pages 200 |
 | 2026-12-04 | #16 | `91a0b5a` | Guarded prod migrate works without `DATABASE_URL` in `.env.local` | ✅ deployed |
-| — | #12 | — | Template sign-off (schema-only migration) | ⏸ waiting for the owner's verified backup + migration |
+| 2026-12-04 | #17 | `4d4bbce` | Board & Kanban UX (B1) | ✅ deployed; public pages 200 |
+| 2026-12-04 | #18 | `8806ded` | Production runner: operation-scoped non-interactive mode + enforced safety checks | ✅ tooling |
+| 2026-12-04 | #19 | `8cbcbbd` | Backup verification against the dump's snapshot window (live writes) | ✅ tooling |
+| 2026-12-04 | #12 | `2099be1` | Template sign-off (schema-only migration) | ✅ deployed after migration; public pages 200 |
+| 2026-12-04 | #20 | `7141ebd` | QA account + post-deploy smoke test | ✅ tooling; production QA account blocked (see below) |
 
-**Production verification limits:** agents have no production test
-account, so post-deploy checks are deployment status, public pages and
-client errors. Authenticated smoke tests (login, navigation, task
-create/edit) need a designated test account in its own workspace, never
-5Spice data.
+**Production database operations, 2026-12-04** (project `hdqmafoguibvifyvrlpe`,
+logged in `~/kelbara-backups/prod-operations.log`):
+
+1. Drift check: none; exactly 1 pending migration (`20261204030000_template_column_requires_approval`).
+2. Backup `production-2026-12-04T16-16-12-731Z`: verified, restore-tested, 29 tables / 744 rows.
+   Two earlier attempts failed verification only because of live writes,
+   which led to fix #19. The unverified dumps were deleted.
+3. `db:migrate:prod`: applied; post-check found no table losing rows; up to date.
+4. `db:sql:prod -- 011 012`: one transaction; both functions identical to the
+   tested local versions; data preserved.
+5. Read-only verification: `requires_approval boolean NOT NULL DEFAULT false`;
+   **0 of 16 template columns gated** (no existing template modified);
+   0 of 62 board columns gated (unchanged); both functions skip archived boards.
+6. PR #12 merged and deployed. Rollback, if ever needed: Vercel instant
+   rollback, then `ALTER TABLE workflow_template_columns DROP COLUMN requires_approval`
+   (only while no deployed code reads it; destructive, so owner approval).
+
+**Resolved finding (A-env):** `.env.local` has no `DATABASE_URL`; the
+production app uses Vercel's copy. The guarded migrate commands handle it (#16).
+
+**Blocked: production QA account.** `qa:account:prod` needs
+`SUPABASE_SECRET_KEY` in `.env.local`, which isn't set (the app doesn't
+use it). The alternatives were rejected: signup would email an
+undeliverable address and hurt the free plan's email reputation, and
+writing `auth.users` directly bypasses Supabase Auth. Until the key is
+added, post-deploy checks stay unauthenticated (status, public pages,
+client errors).
+
+**Production verification:** `npm run qa:smoke:prod` signs in as the
+dedicated QA account, refuses to act outside the "Kelbara QA" workspace,
+and checks dashboard, board, task create/edit, quick actions, views,
+cleanup and client errors. It needs the QA account above.
 
 ### B1 — PR 2 Board UX (`feat/phase1-board-ux`)
 
