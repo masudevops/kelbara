@@ -19,6 +19,19 @@ function assertCanEnterColumn(
   }
 }
 
+/// The type a new card gets when none is chosen: the board's default
+/// (templates flag "Task"), else a type literally named "Task" for boards
+/// created before the flag was set, else none (e.g. a blank board).
+async function defaultCardTypeId(db: Prisma.TransactionClient, boardId: string): Promise<string | undefined> {
+  const flagged = await db.cardType.findFirst({ where: { boardId, isDefault: true }, select: { id: true } });
+  if (flagged) return flagged.id;
+  const task = await db.cardType.findFirst({
+    where: { boardId, name: { equals: "Task", mode: "insensitive" } },
+    select: { id: true },
+  });
+  return task?.id;
+}
+
 export async function createCard(
   db: Prisma.TransactionClient,
   params: {
@@ -37,13 +50,14 @@ export async function createCard(
   ]);
   // A brand-new card has no approval yet.
   assertCanEnterColumn(null, column);
+  const cardTypeId = params.cardTypeId ?? (await defaultCardTypeId(db, params.boardId));
 
   const card = await db.card.create({
     data: {
       organizationId: params.organizationId,
       boardId: params.boardId,
       columnId: params.columnId,
-      cardTypeId: params.cardTypeId,
+      cardTypeId,
       title: params.title,
       priority: params.priority,
       position: generateKeyBetween(last?.position ?? null, null),
