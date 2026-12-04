@@ -25,7 +25,7 @@ export default async function BoardsPage({
         actions={
           <Link
             href={`/w/${orgSlug}/boards/new`}
-            className="flex items-center gap-1.5 rounded-md bg-[#1D5C8A] px-3 py-2 text-sm font-medium text-white dark:bg-[#5FB4E0] dark:text-[#0B1F2E]"
+            className="flex items-center gap-1.5 rounded-md bg-accent px-3 py-2 text-sm font-medium text-white dark:text-[#0B1F2E]"
           >
             <Plus className="h-4 w-4" />
             New board
@@ -34,7 +34,7 @@ export default async function BoardsPage({
       />
 
       {boards.length === 0 ? (
-        <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">
+        <p className="text-sm text-ink-muted">
           No boards yet.{" "}
           <Link href={`/w/${orgSlug}/boards/new`} className="font-medium underline">
             Create your first board
@@ -47,17 +47,17 @@ export default async function BoardsPage({
             <Link
               key={board.id}
               href={`/w/${orgSlug}/boards/${board.id}`}
-              className="flex items-start gap-3 rounded-lg border border-[#D3DBD8] bg-white p-4 transition-shadow hover:shadow-md dark:border-[#23414F] dark:bg-[#0F2A3D]"
+              className="flex items-start gap-3 rounded-lg border border-line bg-surface p-4 transition-shadow hover:shadow-md"
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#1D5C8A]/10 text-[#1D5C8A] dark:bg-[#5FB4E0]/22 dark:text-[#5FB4E0]">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-[#1D5C8A]/10 text-accent dark:bg-[#5FB4E0]/22">
                 <Kanban className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <span className="block truncate font-medium text-[#14242E] dark:text-[#E7EEF0]">
+                <span className="block truncate font-medium text-ink">
                   {board.name}
                 </span>
                 {board.templateKey && (
-                  <span className="text-xs text-[#55707D] dark:text-[#8FA8B3]">
+                  <span className="text-xs text-ink-muted">
                     {TEMPLATE_LABELS[board.templateKey] ?? board.templateKey}
                   </span>
                 )}

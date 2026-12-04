@@ -45,28 +45,28 @@ export default async function BoardPage({
           <>
             <Link
               href={`/w/${orgSlug}/boards/${boardId}/backlog`}
-              className="flex items-center gap-1.5 rounded-md border border-[#D3DBD8] px-3 py-2 text-sm font-medium text-[#14242E] dark:border-[#23414F] dark:text-[#E7EEF0]"
+              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
             >
               <ListTodo className="h-4 w-4" />
               Backlog
             </Link>
             <Link
               href={`/w/${orgSlug}/boards/${boardId}/calendar`}
-              className="flex items-center gap-1.5 rounded-md border border-[#D3DBD8] px-3 py-2 text-sm font-medium text-[#14242E] dark:border-[#23414F] dark:text-[#E7EEF0]"
+              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
             >
               <CalendarDays className="h-4 w-4" />
               Calendar
             </Link>
             <Link
               href={`/w/${orgSlug}/boards/${boardId}/timeline`}
-              className="flex items-center gap-1.5 rounded-md border border-[#D3DBD8] px-3 py-2 text-sm font-medium text-[#14242E] dark:border-[#23414F] dark:text-[#E7EEF0]"
+              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
             >
               <GanttChartSquare className="h-4 w-4" />
               Timeline
             </Link>
             <Link
               href={`/w/${orgSlug}/boards/${boardId}/settings`}
-              className="flex items-center gap-1.5 rounded-md border border-[#D3DBD8] px-3 py-2 text-sm font-medium text-[#14242E] dark:border-[#23414F] dark:text-[#E7EEF0]"
+              className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
             >
               <Settings2 className="h-4 w-4" />
               Manage columns
@@ -77,16 +77,16 @@ export default async function BoardPage({
 
       {columns.length === 0 ? (
         <Panel className="flex flex-col items-center gap-3 border-dashed px-6 py-14 text-center">
-          <Columns3 className="h-8 w-8 text-[#55707D] dark:text-[#8FA8B3]" />
+          <Columns3 className="h-8 w-8 text-ink-muted" />
           <div>
-            <p className="text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]">No columns yet</p>
-            <p className="mt-1 text-sm text-[#55707D] dark:text-[#8FA8B3]">
+            <p className="text-sm font-medium text-ink">No columns yet</p>
+            <p className="mt-1 text-sm text-ink-muted">
               Add a column to start moving work through this board.
             </p>
           </div>
           <Link
             href={`/w/${orgSlug}/boards/${boardId}/settings`}
-            className="rounded-md bg-[#1D5C8A] px-3 py-2 text-sm font-medium text-white dark:bg-[#5FB4E0] dark:text-[#0B1F2E]"
+            className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white dark:text-[#0B1F2E]"
           >
             Add your first column
           </Link>

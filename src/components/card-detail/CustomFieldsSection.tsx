@@ -74,8 +74,8 @@ function FieldInput({
 // which would otherwise look like a broken/unresponsive text box.
 function ComputedFieldDisplay({ value }: { value: string | null }) {
   return (
-    <div className="flex items-center gap-1.5 rounded-md border border-dashed border-[#D3DBD8] bg-[#EEF2F0] px-3 py-2 text-sm text-[#14242E] dark:border-[#23414F] dark:bg-[#0B1F2E] dark:text-[#E7EEF0]">
-      <Sigma className="h-3.5 w-3.5 shrink-0 text-[#55707D] dark:text-[#8FA8B3]" />
+    <div className="flex items-center gap-1.5 rounded-md border border-dashed border-line bg-subtle px-3 py-2 text-sm text-ink">
+      <Sigma className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
       {value ?? "—"}
     </div>
   );

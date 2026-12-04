@@ -94,8 +94,8 @@ export function MyWorkView({
 
   if (cards.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-[#D3DBD8] py-16 text-center dark:border-[#23414F]">
-        <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">
+      <div className="rounded-lg border border-dashed border-line py-16 text-center">
+        <p className="text-sm text-ink-muted">
           Nothing assigned to you right now.
         </p>
       </div>
@@ -105,7 +105,7 @@ export function MyWorkView({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#55707D] dark:text-[#8FA8B3]" />
+        <SlidersHorizontal className="h-4 w-4 shrink-0 text-ink-muted" />
 
         {boards.length > 1 && (
           <Select
@@ -122,18 +122,18 @@ export function MyWorkView({
           </Select>
         )}
 
-        <label className="flex items-center gap-1.5 text-sm text-[#14242E] dark:text-[#E7EEF0]">
+        <label className="flex items-center gap-1.5 text-sm text-ink">
           <Checkbox checked={blockedOnly} onChange={(e) => setBlockedOnly(e.target.checked)} />
           Blocked only
         </label>
 
-        <label className="flex items-center gap-1.5 text-sm text-[#14242E] dark:text-[#E7EEF0]">
+        <label className="flex items-center gap-1.5 text-sm text-ink">
           <Checkbox checked={showCompleted} onChange={(e) => setShowCompleted(e.target.checked)} />
           Show completed
         </label>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <ArrowUpDown className="h-4 w-4 text-[#55707D] dark:text-[#8FA8B3]" />
+          <ArrowUpDown className="h-4 w-4 text-ink-muted" />
           <Select
             value={sortKey}
             onChange={(e) => setSortKey(e.target.value as SortKey)}
@@ -147,8 +147,8 @@ export function MyWorkView({
       </div>
 
       {filtered.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[#D3DBD8] py-16 text-center dark:border-[#23414F]">
-          <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">
+        <div className="rounded-lg border border-dashed border-line py-16 text-center">
+          <p className="text-sm text-ink-muted">
             No work matches these filters.
           </p>
         </div>
@@ -162,7 +162,7 @@ export function MyWorkView({
                 key={card.id}
                 type="button"
                 onClick={() => openCard(card)}
-                className="flex w-full flex-col gap-2 rounded-md border border-[#D3DBD8] bg-white p-3 text-left shadow-sm transition-shadow hover:shadow-md sm:flex-row sm:items-center sm:justify-between dark:border-[#23414F] dark:bg-[#0F2A3D]"
+                className="flex w-full flex-col gap-2 rounded-md border border-line bg-surface p-3 text-left shadow-sm transition-shadow hover:shadow-md sm:flex-row sm:items-center sm:justify-between"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
@@ -172,11 +172,11 @@ export function MyWorkView({
                         style={{ backgroundColor: card.cardType.color }}
                       />
                     )}
-                    <span className="truncate text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]">
+                    <span className="truncate text-sm font-medium text-ink">
                       {card.title}
                     </span>
                   </div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#55707D] dark:text-[#8FA8B3]">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                     <span className="flex items-center gap-1">
                       <Kanban className="h-3 w-3" />
                       {card.board.name}
@@ -194,8 +194,8 @@ export function MyWorkView({
                     <span
                       className={
                         overdue
-                          ? "flex items-center gap-1 font-medium text-[#C1440E] dark:text-[#E8703A]"
-                          : "flex items-center gap-1 text-[#55707D] dark:text-[#8FA8B3]"
+                          ? "flex items-center gap-1 font-medium text-danger"
+                          : "flex items-center gap-1 text-ink-muted"
                       }
                     >
                       <Calendar className="h-3 w-3" />
@@ -204,7 +204,7 @@ export function MyWorkView({
                     </span>
                   )}
                   {card.isBlocked && (
-                    <span className="flex items-center gap-1 rounded bg-[#C1440E]/10 px-1.5 py-0.5 text-[#C1440E] dark:bg-[#E8703A]/22 dark:text-[#E8703A]">
+                    <span className="flex items-center gap-1 rounded bg-[#C1440E]/10 px-1.5 py-0.5 text-danger dark:bg-[#E8703A]/22">
                       <Ban className="h-3 w-3" />
                       Blocked
                     </span>

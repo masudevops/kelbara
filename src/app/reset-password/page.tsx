@@ -80,19 +80,19 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div className="relative flex flex-1 flex-col items-center justify-center gap-8 bg-[#F5F7F4] px-6 dark:bg-[#0B1F2E]">
-      <ThemeToggle className="absolute top-4 right-4 rounded-md p-1.5 text-[#55707D] hover:bg-[#14242E]/5 dark:text-[#8FA8B3] dark:hover:bg-[#E7EEF0]/10" />
-      <span className="font-[family-name:var(--font-plex-mono)] text-sm font-semibold tracking-[0.15em] text-[#1D5C8A] uppercase dark:text-[#5FB4E0]">
+    <div className="relative flex flex-1 flex-col items-center justify-center gap-8 bg-canvas px-6">
+      <ThemeToggle className="absolute top-4 right-4 rounded-md p-1.5 text-ink-muted hover:bg-[#14242E]/5 dark:hover:bg-[#E7EEF0]/10" />
+      <span className="font-[family-name:var(--font-plex-mono)] text-sm font-semibold tracking-[0.15em] text-accent uppercase">
         Kelbara
       </span>
 
-      <div className="w-full max-w-sm space-y-6 rounded-lg border border-[#D3DBD8] bg-white p-6 shadow-sm dark:border-[#23414F] dark:bg-[#0F2A3D]">
+      <div className="w-full max-w-sm space-y-6 rounded-lg border border-line bg-surface p-6 shadow-sm">
         {status === "pending" && (
           <>
-            <h1 className="text-2xl font-semibold text-[#14242E] dark:text-[#E7EEF0]">
+            <h1 className="text-2xl font-semibold text-ink">
               Reset your password
             </h1>
-            <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">
+            <p className="text-sm text-ink-muted">
               Click below to continue — this confirms it&apos;s really you before we let this
               link touch your account.
             </p>
@@ -103,20 +103,20 @@ function ResetPasswordForm() {
         )}
 
         {status === "verifying" && (
-          <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">Verifying your reset link...</p>
+          <p className="text-sm text-ink-muted">Verifying your reset link...</p>
         )}
 
         {status === "invalid" && (
           <>
-            <h1 className="text-lg font-semibold text-[#14242E] dark:text-[#E7EEF0]">
+            <h1 className="text-lg font-semibold text-ink">
               This link is invalid or has expired
             </h1>
-            <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">
+            <p className="text-sm text-ink-muted">
               Reset links can only be used once — request a new one below.
             </p>
             <Link
               href="/forgot-password"
-              className="text-sm font-medium text-[#1D5C8A] dark:text-[#5FB4E0]"
+              className="text-sm font-medium text-accent"
             >
               Request a new reset link
             </Link>
@@ -125,7 +125,7 @@ function ResetPasswordForm() {
 
         {status === "ready" && (
           <>
-            <h1 className="text-2xl font-semibold text-[#14242E] dark:text-[#E7EEF0]">
+            <h1 className="text-2xl font-semibold text-ink">
               Choose a new password
             </h1>
             <form onSubmit={handleSubmit} className="space-y-4">
@@ -147,7 +147,7 @@ function ResetPasswordForm() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
               />
-              {error && <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{error}</p>}
+              {error && <p className="text-sm text-danger">{error}</p>}
               <Button type="submit" className="w-full" disabled={isSubmitting}>
                 {isSubmitting ? "Saving..." : "Save new password"}
               </Button>

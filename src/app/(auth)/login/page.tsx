@@ -16,16 +16,16 @@ export default function LoginPage() {
   return (
     <div className="w-full max-w-sm space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-[#14242E] dark:text-[#E7EEF0]">Log in</h1>
-        <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">Welcome back.</p>
+        <h1 className="text-2xl font-semibold text-ink">Log in</h1>
+        <p className="text-sm text-ink-muted">Welcome back.</p>
       </div>
 
       <GoogleAuthButton next={next} />
 
-      <div className="flex items-center gap-3 text-xs text-[#55707D] dark:text-[#8FA8B3]">
-        <div className="h-px flex-1 bg-[#D3DBD8] dark:bg-[#23414F]" />
+      <div className="flex items-center gap-3 text-xs text-ink-muted">
+        <div className="h-px flex-1 bg-line" />
         or
-        <div className="h-px flex-1 bg-[#D3DBD8] dark:bg-[#23414F]" />
+        <div className="h-px flex-1 bg-line" />
       </div>
 
       <form action={formAction} className="space-y-4">
@@ -39,23 +39,23 @@ export default function LoginPage() {
           autoComplete="current-password"
         />
         <p className="text-right text-sm">
-          <Link href="/forgot-password" className="font-medium text-[#1D5C8A] dark:text-[#5FB4E0]">
+          <Link href="/forgot-password" className="font-medium text-accent">
             Forgot password?
           </Link>
         </p>
         {state?.error && (
-          <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{state.error}</p>
+          <p className="text-sm text-danger">{state.error}</p>
         )}
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending ? "Logging in..." : "Log in"}
         </Button>
       </form>
 
-      <p className="text-center text-sm text-[#55707D] dark:text-[#8FA8B3]">
+      <p className="text-center text-sm text-ink-muted">
         No account?{" "}
         <Link
           href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"}
-          className="font-medium text-[#1D5C8A] dark:text-[#5FB4E0]"
+          className="font-medium text-accent"
         >
           Sign up
         </Link>

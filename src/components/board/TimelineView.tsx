@@ -67,18 +67,18 @@ export function TimelineView({
 
   return (
     <div>
-      <div className="thin-scrollbar overflow-x-auto rounded-md border border-[#D3DBD8] dark:border-[#23414F]">
+      <div className="thin-scrollbar overflow-x-auto rounded-md border border-line">
         <div style={{ width: rangeDays * DAY_WIDTH }}>
           {/* Date axis header */}
-          <div className="sticky top-0 z-10 flex border-b border-[#D3DBD8] bg-[#EEF2F0] dark:border-[#23414F] dark:bg-[#0B1F2E]">
+          <div className="sticky top-0 z-10 flex border-b border-line bg-subtle">
             {days.map((day, i) => (
               <div
                 key={i}
-                className="flex shrink-0 flex-col items-center border-r border-[#D3DBD8] py-1 text-[10px] text-[#55707D] last:border-r-0 dark:border-[#23414F] dark:text-[#8FA8B3]"
+                className="flex shrink-0 flex-col items-center border-r border-line py-1 text-[10px] text-ink-muted last:border-r-0"
                 style={{ width: DAY_WIDTH }}
               >
                 <span>{day.getDate() === 1 ? day.toLocaleDateString(undefined, { month: "short" }) : " "}</span>
-                <span className={i === todayOffset ? "font-semibold text-[#1D5C8A] dark:text-[#5FB4E0]" : ""}>
+                <span className={i === todayOffset ? "font-semibold text-accent" : ""}>
                   {day.getDate()}
                 </span>
               </div>
@@ -90,13 +90,13 @@ export function TimelineView({
             {/* Today marker */}
             {todayOffset >= 0 && todayOffset < rangeDays && (
               <div
-                className="pointer-events-none absolute top-0 bottom-0 w-px bg-[#1D5C8A] dark:bg-[#5FB4E0]"
+                className="pointer-events-none absolute top-0 bottom-0 w-px bg-accent"
                 style={{ left: todayOffset * DAY_WIDTH }}
               />
             )}
 
             {scheduled.length === 0 && (
-              <p className="px-3 py-6 text-center text-sm text-[#55707D] dark:text-[#8FA8B3]">
+              <p className="px-3 py-6 text-center text-sm text-ink-muted">
                 No cards with a start or due date yet.
               </p>
             )}
@@ -113,7 +113,7 @@ export function TimelineView({
               if (barEndOffset < 0 || barStartOffset >= rangeDays) return null;
 
               return (
-                <div key={card.id} className="flex h-9 items-center border-b border-[#D3DBD8] last:border-0 dark:border-[#23414F]">
+                <div key={card.id} className="flex h-9 items-center border-b border-line last:border-0">
                   <button
                     type="button"
                     onClick={() => setOpenCardId(card.id)}
@@ -133,7 +133,7 @@ export function TimelineView({
 
       {unscheduled.length > 0 && (
         <div className="mt-4">
-          <h3 className="mb-2 text-xs font-medium text-[#55707D] dark:text-[#8FA8B3]">
+          <h3 className="mb-2 text-xs font-medium text-ink-muted">
             No start or due date ({unscheduled.length})
           </h3>
           <div className="flex flex-wrap gap-1.5">
@@ -142,7 +142,7 @@ export function TimelineView({
                 key={card.id}
                 type="button"
                 onClick={() => setOpenCardId(card.id)}
-                className="rounded-md border border-[#D3DBD8] bg-white px-2 py-1 text-xs font-medium text-[#14242E] dark:border-[#23414F] dark:bg-[#0F2A3D] dark:text-[#E7EEF0]"
+                className="rounded-md border border-line bg-surface px-2 py-1 text-xs font-medium text-ink"
               >
                 {card.title}
               </button>

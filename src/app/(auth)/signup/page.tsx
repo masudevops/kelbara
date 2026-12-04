@@ -16,16 +16,16 @@ export default function SignupPage() {
   return (
     <div className="w-full max-w-sm space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-[#14242E] dark:text-[#E7EEF0]">Sign up</h1>
-        <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">Create your Kelbara account.</p>
+        <h1 className="text-2xl font-semibold text-ink">Sign up</h1>
+        <p className="text-sm text-ink-muted">Create your Kelbara account.</p>
       </div>
 
       <GoogleAuthButton next={next} />
 
-      <div className="flex items-center gap-3 text-xs text-[#55707D] dark:text-[#8FA8B3]">
-        <div className="h-px flex-1 bg-[#D3DBD8] dark:bg-[#23414F]" />
+      <div className="flex items-center gap-3 text-xs text-ink-muted">
+        <div className="h-px flex-1 bg-line" />
         or
-        <div className="h-px flex-1 bg-[#D3DBD8] dark:bg-[#23414F]" />
+        <div className="h-px flex-1 bg-line" />
       </div>
 
       <form action={formAction} className="space-y-4">
@@ -41,21 +41,21 @@ export default function SignupPage() {
           autoComplete="new-password"
         />
         {state?.error && (
-          <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{state.error}</p>
+          <p className="text-sm text-danger">{state.error}</p>
         )}
         {state?.message && (
-          <p className="text-sm text-[#0F7A5C] dark:text-[#3FBF95]">{state.message}</p>
+          <p className="text-sm text-success">{state.message}</p>
         )}
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending ? "Creating account..." : "Sign up"}
         </Button>
       </form>
 
-      <p className="text-center text-sm text-[#55707D] dark:text-[#8FA8B3]">
+      <p className="text-center text-sm text-ink-muted">
         Already have an account?{" "}
         <Link
           href={next ? `/login?next=${encodeURIComponent(next)}` : "/login"}
-          className="font-medium text-[#1D5C8A] dark:text-[#5FB4E0]"
+          className="font-medium text-accent"
         >
           Log in
         </Link>

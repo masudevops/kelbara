@@ -80,26 +80,26 @@ export function AutomationsManager({
 
   return (
     <div>
-      <h2 className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-[#14242E] dark:text-[#E7EEF0]">
+      <h2 className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-ink">
         <Zap className="h-4 w-4" />
         Automations
       </h2>
-      <p className="mb-3 text-sm text-[#55707D] dark:text-[#8FA8B3]">
+      <p className="mb-3 text-sm text-ink-muted">
         One trigger, one action. An automation&apos;s own changes never set off other automations. Overdue
         automations run once a day.
       </p>
 
       {automations && automations.length > 0 && (
-        <div className="divide-y divide-[#D3DBD8] rounded-md border border-[#D3DBD8] dark:divide-[#23414F] dark:border-[#23414F]">
+        <div className="divide-y divide-line rounded-md border border-line">
           {automations.map((a) => (
             <div key={a.id} className="flex items-center gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]">{a.name}</p>
-                <p className="text-xs text-[#55707D] dark:text-[#8FA8B3]">{describeAutomation(a)}</p>
+                <p className="truncate text-sm font-medium text-ink">{a.name}</p>
+                <p className="text-xs text-ink-muted">{describeAutomation(a)}</p>
               </div>
               {isAdmin && (
                 <>
-                  <label className="flex items-center gap-1.5 text-xs text-[#55707D] dark:text-[#8FA8B3]">
+                  <label className="flex items-center gap-1.5 text-xs text-ink-muted">
                     <Checkbox
                       checked={a.enabled}
                       onChange={(e) => updateAutomation.mutate({ automationId: a.id, enabled: e.target.checked })}
@@ -114,7 +114,7 @@ export function AutomationsManager({
                       }
                     }}
                     aria-label="Delete automation"
-                    className="text-[#55707D] hover:text-[#C1440E] dark:text-[#8FA8B3] dark:hover:text-[#E8703A]"
+                    className="text-ink-muted hover:text-danger"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -125,12 +125,12 @@ export function AutomationsManager({
         </div>
       )}
       {(!automations || automations.length === 0) && !isAdmin && (
-        <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">No automations set up yet.</p>
+        <p className="text-sm text-ink-muted">No automations set up yet.</p>
       )}
 
       {isAdmin && columns.length > 0 && (
         <form
-          className="mt-3 space-y-2 rounded-md border border-dashed border-[#D3DBD8] p-3 dark:border-[#23414F]"
+          className="mt-3 space-y-2 rounded-md border border-dashed border-line p-3"
           onSubmit={(e) => {
             e.preventDefault();
             if (!name.trim() || draftError) return;
@@ -175,7 +175,7 @@ export function AutomationsManager({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-sm text-[#55707D] dark:text-[#8FA8B3]">then</span>
+            <span className="text-sm text-ink-muted">then</span>
             <Select
               value={action}
               onChange={(e) => setAction(e.target.value as Action)}
@@ -237,12 +237,12 @@ export function AutomationsManager({
             </Button>
           </div>
           {name.trim() && draftError && (
-            <p className="text-xs text-[#55707D] dark:text-[#8FA8B3]">{draftError}</p>
+            <p className="text-xs text-ink-muted">{draftError}</p>
           )}
         </form>
       )}
       {createAutomation.error && (
-        <p className="mt-2 text-sm text-[#C1440E] dark:text-[#E8703A]">{createAutomation.error.message}</p>
+        <p className="mt-2 text-sm text-danger">{createAutomation.error.message}</p>
       )}
     </div>
   );

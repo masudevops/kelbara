@@ -83,7 +83,7 @@ export function BoardDemo() {
       <div
         role="tablist"
         aria-label="Board vocabulary"
-        className="mb-3 inline-flex rounded-md border border-[#D3DBD8] bg-white p-0.5 dark:border-[#23414F] dark:bg-[#0F2A3D]"
+        className="mb-3 inline-flex rounded-md border border-line bg-surface p-0.5"
       >
         {(["IT_DEV", "CONSTRUCTION"] as const).map((option) => (
           <button
@@ -94,8 +94,8 @@ export function BoardDemo() {
             className={cn(
               "rounded px-3 py-1.5 font-[family-name:var(--font-plex-mono)] text-xs font-medium tracking-wide uppercase transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C8A] focus-visible:ring-offset-1",
               mode === option
-                ? "bg-[#1D5C8A] text-white dark:bg-[#5FB4E0] dark:text-[#0B1F2E]"
-                : "text-[#55707D] hover:text-[#14242E] dark:text-[#8FA8B3] dark:hover:text-[#E7EEF0]",
+                ? "bg-accent text-white dark:text-[#0B1F2E]"
+                : "text-ink-muted hover:text-ink",
             )}
           >
             {option === "IT_DEV" ? "Software" : "Construction"}
@@ -103,12 +103,12 @@ export function BoardDemo() {
         ))}
       </div>
 
-      <div className="rounded-lg border border-[#D3DBD8] bg-white p-3 shadow-[0_1px_0_#D3DBD8] dark:border-[#23414F] dark:bg-[#0F2A3D] dark:shadow-[0_1px_0_#23414F]">
+      <div className="rounded-lg border border-line bg-surface p-3 shadow-[0_1px_0_#D3DBD8] dark:shadow-[0_1px_0_#23414F]">
         <div key={mode} className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {DEMO_DATA[mode].map((column, ci) => (
             <div key={column.name} className="min-w-0">
               <div className="mb-2 flex items-center justify-between px-0.5">
-                <span className="font-[family-name:var(--font-plex-mono)] text-[10px] leading-tight font-medium tracking-wide text-[#55707D] uppercase dark:text-[#8FA8B3]">
+                <span className="font-[family-name:var(--font-plex-mono)] text-[10px] leading-tight font-medium tracking-wide text-ink-muted uppercase">
                   {column.name}
                 </span>
               </div>
@@ -116,7 +116,7 @@ export function BoardDemo() {
                 {column.cards.map((card) => (
                   <div
                     key={card.title}
-                    className="motion-safe:animate-fade-up rounded-md border border-[#D3DBD8] bg-[#EEF2F0] p-2 text-left dark:border-[#23414F] dark:bg-[#0B1F2E]"
+                    className="motion-safe:animate-fade-up rounded-md border border-line bg-subtle p-2 text-left"
                     style={{ animationDelay: `${ci * 40}ms` }}
                   >
                     <div className="mb-1.5 flex items-center gap-1">
@@ -124,22 +124,22 @@ export function BoardDemo() {
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{ backgroundColor: card.typeColor }}
                       />
-                      <span className="font-[family-name:var(--font-plex-mono)] text-[9px] tracking-wide text-[#55707D] uppercase dark:text-[#8FA8B3]">
+                      <span className="font-[family-name:var(--font-plex-mono)] text-[9px] tracking-wide text-ink-muted uppercase">
                         {card.type}
                       </span>
                     </div>
-                    <p className="text-[11px] leading-tight font-medium text-[#14242E] dark:text-[#E7EEF0]">
+                    <p className="text-[11px] leading-tight font-medium text-ink">
                       {card.title}
                     </p>
                     {card.tag && (
-                      <span className="mt-1.5 inline-block font-[family-name:var(--font-plex-mono)] text-[9px] text-[#55707D] dark:text-[#8FA8B3]">
+                      <span className="mt-1.5 inline-block font-[family-name:var(--font-plex-mono)] text-[9px] text-ink-muted">
                         {card.tag}
                       </span>
                     )}
                     {card.blocked && (
                       <div className="mt-1.5 flex items-center gap-1 rounded bg-[#C1440E]/10 px-1.5 py-1 dark:bg-[#E8703A]/22">
-                        <span className="h-1 w-1 shrink-0 rounded-full bg-[#C1440E] dark:bg-[#E8703A]" />
-                        <span className="text-[9px] leading-tight text-[#C1440E] dark:text-[#E8703A]">
+                        <span className="h-1 w-1 shrink-0 rounded-full bg-danger" />
+                        <span className="text-[9px] leading-tight text-danger">
                           {card.blocked}
                         </span>
                       </div>

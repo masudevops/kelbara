@@ -14,7 +14,7 @@ export function BoardProgressBar({
 
   return (
     <div className="mb-3 flex items-center gap-2">
-      <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-[#D3DBD8] dark:bg-[#23414F]">
+      <div className="flex h-2 flex-1 overflow-hidden rounded-full bg-line">
         {columns.map((col) => {
           const count = col.cards.length;
           if (count === 0) return null;
@@ -28,14 +28,14 @@ export function BoardProgressBar({
               style={{ width: `${pct}%` }}
               className={
                 col.isDoneColumn
-                  ? "h-full bg-[#0F7A5C] transition-opacity hover:opacity-80 dark:bg-[#3FBF95]"
-                  : "h-full bg-[#1D5C8A] transition-opacity hover:opacity-80 dark:bg-[#5FB4E0]"
+                  ? "h-full bg-success transition-opacity hover:opacity-80"
+                  : "h-full bg-accent transition-opacity hover:opacity-80"
               }
             />
           );
         })}
       </div>
-      <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[10px] text-[#55707D] dark:text-[#8FA8B3]">
+      <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[10px] text-ink-muted">
         {String(total).padStart(2, "0")} CARDS
       </span>
     </div>

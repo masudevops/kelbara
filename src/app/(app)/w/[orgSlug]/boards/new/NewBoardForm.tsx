@@ -90,7 +90,7 @@ export function NewBoardForm({
       className="space-y-6"
     >
       <div>
-        <label className="mb-1 block text-sm font-medium text-[#55707D] dark:text-[#8FA8B3]">
+        <label className="mb-1 block text-sm font-medium text-ink-muted">
           Board name
         </label>
         <Input
@@ -105,7 +105,7 @@ export function NewBoardForm({
       </div>
 
       <div>
-        <label className="mb-2 block text-sm font-medium text-[#55707D] dark:text-[#8FA8B3]">
+        <label className="mb-2 block text-sm font-medium text-ink-muted">
           Template
         </label>
         <div className="grid gap-3 sm:grid-cols-2">
@@ -115,13 +115,13 @@ export function NewBoardForm({
             className={cn(
               "rounded-md border p-3 text-left text-sm transition-colors",
               templateId === undefined
-                ? "border-[#1D5C8A] bg-[#1D5C8A]/5 dark:border-[#5FB4E0] dark:bg-[#5FB4E0]/10"
-                : "border-[#D3DBD8] hover:border-[#1D5C8A]/50 dark:border-[#23414F] dark:hover:border-[#5FB4E0]/50",
+                ? "border-accent bg-[#1D5C8A]/5 dark:bg-[#5FB4E0]/10"
+                : "border-line hover:border-accent/50",
             )}
           >
-            <LayoutTemplate className="h-5 w-5 text-[#1D5C8A] dark:text-[#5FB4E0]" />
-            <div className="mt-2 font-medium text-[#14242E] dark:text-[#E7EEF0]">Blank</div>
-            <div className="mt-1 text-xs text-[#55707D] dark:text-[#8FA8B3]">
+            <LayoutTemplate className="h-5 w-5 text-accent" />
+            <div className="mt-2 font-medium text-ink">Blank</div>
+            <div className="mt-1 text-xs text-ink-muted">
               No columns or card types — start from scratch.
             </div>
           </button>
@@ -134,16 +134,16 @@ export function NewBoardForm({
                 className={cn(
                   "group relative rounded-md border p-3 text-left text-sm transition-colors",
                   templateId === template.id
-                    ? "border-[#1D5C8A] bg-[#1D5C8A]/5 dark:border-[#5FB4E0] dark:bg-[#5FB4E0]/10"
-                    : "border-[#D3DBD8] hover:border-[#1D5C8A]/50 dark:border-[#23414F] dark:hover:border-[#5FB4E0]/50",
+                    ? "border-accent bg-[#1D5C8A]/5 dark:bg-[#5FB4E0]/10"
+                    : "border-line hover:border-accent/50",
                 )}
               >
                 <button type="button" onClick={() => setTemplateId(template.id)} className="w-full text-left">
-                  <Icon className="h-5 w-5 text-[#1D5C8A] dark:text-[#5FB4E0]" />
-                  <div className="mt-2 font-medium text-[#14242E] dark:text-[#E7EEF0]">
+                  <Icon className="h-5 w-5 text-accent" />
+                  <div className="mt-2 font-medium text-ink">
                     {template.name}
                   </div>
-                  <div className="mt-1 text-xs text-[#55707D] dark:text-[#8FA8B3]">
+                  <div className="mt-1 text-xs text-ink-muted">
                     {summarize(template)}
                   </div>
                 </button>
@@ -157,7 +157,7 @@ export function NewBoardForm({
                       }
                     }}
                     aria-label={`Delete ${template.name} template`}
-                    className="absolute top-2 right-2 hidden rounded p-1 text-[#55707D] hover:bg-[#EEF2F0] hover:text-[#C1440E] group-hover:block dark:text-[#8FA8B3] dark:hover:bg-[#0B1F2E] dark:hover:text-[#E8703A]"
+                    className="absolute top-2 right-2 hidden rounded p-1 text-ink-muted hover:bg-subtle hover:text-danger group-hover:block"
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
@@ -169,7 +169,7 @@ export function NewBoardForm({
       </div>
 
       {createBoard.error && (
-        <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{createBoard.error.message}</p>
+        <p className="text-sm text-danger">{createBoard.error.message}</p>
       )}
 
       <Button

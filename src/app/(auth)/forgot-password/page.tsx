@@ -12,10 +12,10 @@ export default function ForgotPasswordPage() {
   return (
     <div className="w-full max-w-sm space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-[#14242E] dark:text-[#E7EEF0]">
+        <h1 className="text-2xl font-semibold text-ink">
           Reset your password
         </h1>
-        <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">
+        <p className="text-sm text-ink-muted">
           Enter your email and we&apos;ll send you a reset link.
         </p>
       </div>
@@ -23,18 +23,18 @@ export default function ForgotPasswordPage() {
       <form action={formAction} className="space-y-4">
         <Input name="email" type="email" placeholder="Email" required autoComplete="email" />
         {state?.error && (
-          <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{state.error}</p>
+          <p className="text-sm text-danger">{state.error}</p>
         )}
         {state?.message && (
-          <p className="text-sm text-[#0F7A5C] dark:text-[#3FBF95]">{state.message}</p>
+          <p className="text-sm text-success">{state.message}</p>
         )}
         <Button type="submit" className="w-full" disabled={isPending}>
           {isPending ? "Sending..." : "Send reset link"}
         </Button>
       </form>
 
-      <p className="text-center text-sm text-[#55707D] dark:text-[#8FA8B3]">
-        <Link href="/login" className="font-medium text-[#1D5C8A] dark:text-[#5FB4E0]">
+      <p className="text-center text-sm text-ink-muted">
+        <Link href="/login" className="font-medium text-accent">
           Back to log in
         </Link>
       </p>
