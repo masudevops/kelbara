@@ -129,4 +129,67 @@ describe("workflow templates", () => {
     const templatesAfter = await caller.workflowTemplate.list({ organizationId: orgA.id });
     expect(templatesAfter.map((t) => t.id)).not.toContain(custom.id);
   });
+  // Sign-off gate carried by templates (Epic 16 follow-up).
+  it("a new Construction board's Complete column requires sign-off, and only that one", async () => {
+    const userId = (await createTestUser(db)).id;
+    userIds.push(userId);
+    const caller = callerAs(userId);
+    // organization.create seeds the built-in templates (the raw fixture doesn't).
+    const org = await caller.organization.create({ name: `Signoff Template ${Date.now()}` });
+    orgIds.push(org.id);
+    const construction = (await caller.workflowTemplate.list({ organizationId: org.id })).find(
+      (t) => t.key === "CONSTRUCTION",
+    )!;
+    expect(construction.columns.filter((c) => c.requiresApproval).map((c) => c.name)).toEqual(["Complete"]);
+
+    const board = await caller.board.create({ organizationId: org.id, name: "Site", templateId: construction.id });
+    const columns = (await caller.board.byId({ boardId: board.id })).columns;
+    expect(columns.filter((c) => c.requiresApproval).map((c) => c.name)).toEqual(["Complete"]);
+  });
+
+  it("save-as-template carries the sign-off gate to boards created from it", async () => {
+    const caller = callerAs(adminAId);
+    const source = await caller.board.create({ organizationId: orgA.id, name: "Gated Flow" });
+    await caller.column.create({ boardId: source.id, name: "Doing" });
+    const done = await caller.column.create({ boardId: source.id, name: "Signed Off" });
+    await caller.column.update({ columnId: done.id, requiresApproval: true });
+
+    const saved = await caller.workflowTemplate.saveFromBoard({
+      organizationId: orgA.id,
+      boardId: source.id,
+      name: "Gated Workflow",
+    });
+    const copy = await caller.board.create({ organizationId: orgA.id, name: "From Gated", templateId: saved.id });
+    const columns = (await caller.board.byId({ boardId: copy.id })).columns;
+    expect(columns.map((c) => [c.name, c.requiresApproval])).toEqual([
+      ["Doing", false],
+      ["Signed Off", true],
+    ]);
+  });
+
+  it("the migration backfill gates Complete on existing workspaces' Construction template", async () => {
+    // Simulate a workspace seeded before the change, then re-run the
+    // backfill statement from the migration.
+    const userId = (await createTestUser(db)).id;
+    userIds.push(userId);
+    const org = await callerAs(userId).organization.create({ name: `Backfill ${Date.now()}` });
+    orgIds.push(org.id);
+    await db.query(
+      `update workflow_template_columns set requires_approval = false
+       where template_id in (select id from workflow_templates where organization_id = $1)`,
+      [org.id],
+    );
+    const migration = (await import("node:fs")).readFileSync(
+      "prisma/migrations/20261204030000_template_column_requires_approval/migration.sql",
+      "utf8",
+    );
+    await db.query(migration.slice(migration.indexOf("UPDATE")));
+
+    const { rows } = await db.query(
+      `select c.name from workflow_template_columns c join workflow_templates t on t.id = c.template_id
+       where t.organization_id = $1 and c.requires_approval order by t.key`,
+      [org.id],
+    );
+    expect(rows.map((r) => r.name)).toEqual(["Complete"]);
+  });
 });

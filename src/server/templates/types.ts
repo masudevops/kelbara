@@ -2,6 +2,8 @@ export type BoardTemplateColumn = {
   name: string;
   isDoneColumn?: boolean;
   isBlockedColumn?: boolean;
+  /// Cards need sign-off before entering (Epic 16).
+  requiresApproval?: boolean;
 };
 
 export type BoardTemplateCardType = {

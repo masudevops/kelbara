@@ -26,6 +26,7 @@ type WorkflowTemplate = {
     position: number;
     isDoneColumn: boolean;
     isBlockedColumn: boolean;
+    requiresApproval: boolean;
   }[];
   cardTypes: {
     id: string;
@@ -46,7 +47,9 @@ const BUILT_IN_ICONS: Record<string, typeof Code2> = {
 
 function summarize(template: WorkflowTemplate): string {
   if (template.description) return template.description;
-  const columnNames = template.columns.map((c) => c.name).join(", ");
+  const columnNames = template.columns
+    .map((c) => (c.requiresApproval ? `${c.name} (sign-off)` : c.name))
+    .join(", ");
   return columnNames || "No columns yet.";
 }
 
