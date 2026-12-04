@@ -340,6 +340,10 @@ policies applied in one transaction; the old app was verified under the new poli
 merge, QA provisioned a restricted board and a no-access member, and the smoke passed 24/24. All 14
 customer boards remain WORKSPACE and there are no customer board roles, so effective permissions are unchanged.
 
+| 2026-12-04 | #29 | `af47a8a` | Security follow-up: admin-only membership updates (015), click-time attachment links (60–120 s) | ✅ smoke 24/24 |
+| 2026-12-04 | #30 | `273bc96` | BUG-1 fixed: labels created/assigned/managed from the task panel, label filter | ✅ smoke 24/24 |
+| 2026-12-04 | #31 | `11fac34` | Task IDs expand: triggers + backfill (20 board prefixes, 30 tasks numbered; re-run 0) | ✅ |
+
 **Production QA (live since 2026-12-04):** `qa:account:prod` provisioned
 `qa-admin@` / `qa-member@kelbara.test` and the isolated "Kelbara QA"
 workspace (5 boards, one per template). `qa:smoke:prod` passes 17/17
@@ -579,7 +583,7 @@ DB = database impact (None / Additive migration / Data backfill).
 | ID | Feature | Existing | Proposed | Deps | DB | Impl |
 |---|---|---|---|---|---|---|
 | 2.1 | List / Table view | 🟡 Backlog: sort/filter/CSV, read-only | Evolve Backlog into List: inline edit, grouping, column visibility, multi-select + bulk status/priority/assign/archive, persisted prefs | 1.4 | None | ⬜ |
-| 2.2 | Human-readable IDs | ❌ | `Board.keyPrefix` (unique per org), `Board.nextCardNumber` counter incremented atomically (`UPDATE … RETURNING`), `Card.number`; display `PREFIX-NNN`. Never reused (counter, not max). Moving boards keeps original key (stored `Card.key` string) — no silent renames. Prefix change affects new cards only. Backfill by `createdAt` | — | Additive migration + backfill | ⏸ |
+| 2.2 | Human-readable IDs | ✅ | Board `key_prefix` (derived: CON / IT / OPS…, unique, never reused; managers can change it for new tasks), `next_card_number` counter under a row lock in a DB trigger, `cards.number` + stored `key` (CON-001), immutable (trigger) and unique (board+number, workspace+key). Existing tasks numbered by creation time (backfill `2026-12-task-keys`, prod: 20 boards, 30 tasks). Shown on cards, panel (copy), My Work, search palette, CSV; search by ID (`con-1` → CON-001) | — | Expand + backfill + contract | ✅ #31 + PR B |
 | 2.3 | Workstreams | ❌ (labels are org-scoped, free-form) | Board-scoped `Workstream` table (name, colour, position) + nullable `Card.workstreamId`. Labels stay as cross-cutting tags. Rejected alternative: a SELECT custom field — those are per card type, so can't be board-wide | 3.1 | New table + RLS + isolation test | ⏸ |
 | 2.4 | Responsible owner | ❌ (multi-assignee only) | Nullable `Card.ownerId` (User). Existing cards stay owner-less; optional one-off backfill "sole assignee → owner" only on approval | — | Additive migration | ⏸ |
 | 2.5 | Dependencies | 🟡 single `blockedByCardId` | `CardDependency(fromCardId, toCardId, type: BLOCKS/RELATES)`; predecessor/successor = BLOCKS read both ways. Self/cycle checks (recursive CTE), same-org enforcement, warn-on-complete. Migrate `blockedByCardId` rows in, keep the column read-compatible for a release | — | New table + RLS + backfill | ⏸ |
