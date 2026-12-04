@@ -44,7 +44,7 @@ Status keys — **Existing**: ✅ implemented · 🟡 partial · ❌ missing ·
 |---|---|
 | `tsc --noEmit` | ✅ clean |
 | `npm run lint` | ✅ 0 errors, 1 pre-existing warning (`<img>` in AttachmentsSection) |
-| `npm run test:unit` | ❌ **pre-existing break**: `tests/setup.ts` is a global `setupFiles` entry that throws without `DATABASE_URL`, so even pure unit tests can't run without DB env |
+| `npm run test:unit` | ❌ **pre-existing break**: `tests/setup.ts` is a global `setupFiles` entry that throws without `DATABASE_URL`, so even pure unit tests can't run without DB env — **fixed in `chore/local-supabase`** |
 | `npm test` (integration) | not run — hits the DB in `.env.local`; needs confirmation it's not production |
 
 ### Bugs / debt found during audit
@@ -84,9 +84,9 @@ DB-touching step below runs **locally only** until explicitly approved.
 
 | Order | Track | Branch | Scope | DB impact | Status |
 |---|---|---|---|---|---|
-| 0a | Merge PR #12 | `feat/template-signoff` (+ `fix/template-signoff-schema-only`) → `main` | See F1 / F2 | Prod migration first | 🔄 validated locally; ⏸ prod migration approval |
-| 0b | Local dev/test env | `chore/local-supabase` | See L1 | Local only | ✅ done (uncommitted, awaiting commit approval) |
-| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None (uses existing `cards.archived_at`) | ⬜ |
+| 0a | Merge PR #12 | `feat/template-signoff` (+ `fix/template-signoff-schema-only`) → `main` | See F1 / F2 | Prod migration first | ✅ fix pushed, CI + preview green, fully validated locally; ⏸ owner backup + prod migration |
+| 0b | Local dev/test env | `chore/local-supabase` | See L1 | Local only | ✅ committed locally (not pushed) |
+| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None (uses existing `cards.archived_at`) | 🔄 in progress |
 | 2 | PR 1 Dashboard | `feat/phase1-dashboard` | 1.2 | None | ⬜ |
 | 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 — **no List tab until 2.1 exists** | None | ⬜ |
 | 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ⬜ |
@@ -158,9 +158,9 @@ fails if the migration ever contains UPDATE/INSERT/DELETE.
 | Existing template config (32 rows, hash) | ✅ unchanged; 0 templates require approval |
 | Existing board columns (26 rows, hash) | ✅ byte-identical |
 | Currently deployed code (`main`) vs migrated schema | ✅ 98/98 integration tests |
-| PR #12 code vs migrated schema | ⏸ run blocked by tool permissions — runs via guarded `npm run test:integration` once PR #12 is rebased on `chore/local-supabase` |
+| PR #12 code vs migrated schema | ✅ 101/101 integration (98 + 3 sign-off template tests), 55/55 unit, tsc, lint, `next build` — on local branch `test/pr12-on-local-env` (PR #12 rebased onto `chore/local-supabase`; pushed PR history unchanged) |
 | tsc / lint on PR branch | ✅ / ✅ (1 pre-existing warning) |
-| CI + Vercel preview | ⏸ after push (needs approval) |
+| CI + Vercel preview | ✅ green on `a27832b` (PR description updated to schema-only rollout) |
 
 **Backup (free plan has none):** before the prod migration, the owner runs
 a schema + data dump to a private location outside the repo, e.g.
