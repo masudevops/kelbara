@@ -84,11 +84,11 @@ DB-touching step below runs **locally only** until explicitly approved.
 
 | Order | Track | Branch | Scope | DB impact | Status |
 |---|---|---|---|---|---|
-| 0a | Merge PR #12 | `feat/template-signoff` (+ `fix/template-signoff-schema-only`) → `main` | See F1 / F2 | Prod migration first | ✅ fix pushed, CI + preview green, fully validated locally; ⏸ owner backup + prod migration |
-| 0b | Local dev/test env | `chore/local-supabase` | See L1, L2 | Local only | ✅ committed locally (not pushed) |
-| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None (uses existing `cards.archived_at`); cron SQL functions changed (`db:rls:prod` needed) | ✅ committed locally |
-| 2 | PR 1 Dashboard | `feat/phase1-dashboard` (stacked on `fix/core-stability`) | 1.2 | None | 🔄 in progress |
-| 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 — **no List tab until 2.1 exists** | None | ⬜ |
+| 0a | Merge PR #12 | `feat/template-signoff` → `main` | See F1 / F2 | Prod migration first | 🔄 schema-only fix, `main` merged in, CI + preview green, 132/132 locally; ⏸ **owner runs** verified backup + `db:migrate:prod` (needs interactive terminal) |
+| 0b | Local dev/test env | `chore/local-supabase` | See L1, L2 | Local only | ✅ released: PR #13 (`475715f`), #16 (`91a0b5a`) |
+| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None; cron SQL functions changed | ✅ released: PR #14 (`10a36af`); ⏸ `db:sql:prod -- 011 012` with the PR #12 backup |
+| 2 | PR 1 Dashboard | `feat/phase1-dashboard` | 1.2 | None | ✅ released: PR #15 (`382c7a5`) |
+| 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 — **no List tab until 2.1 exists** | None | 🔄 PR open (see B1) |
 | 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ⬜ |
 | 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | ⬜ |
 | 6 | Migration batch (design → approval → local → prod) | `feat/schema-batch-1` | M1–M8 below | Additive | ⬜ design |
@@ -262,7 +262,7 @@ approval.
   tooling. Don't run `db:rls`/`setup` there, because its old `apply.ts`
   would rotate the password again. Rebase or discard it after PR #12.
 
-### D1 — PR 1 Dashboard (`feat/phase1-dashboard`, uncommitted)
+### D1 — PR 1 Dashboard (released, PR #15)
 
 Stacked on `fix/core-stability`. No migrations, no protected files.
 
@@ -294,6 +294,35 @@ reminders and overdue automations use UTC dates. A task due today can be
 "overdue" for a viewer east of UTC before the cron agrees. Data loads
 client-side, because "today" depends on the browser, so there's no SSR
 for the dashboard body. Activity is the latest 12 entries, not paginated.
+
+### Release log
+
+| Date | PR | Merge | What | Production |
+|---|---|---|---|---|
+| 2026-12-04 | #13 | `475715f` | Local stack + guarded DB tooling, verified backups, narrow SQL deploys, release policy | ✅ deployed; public pages 200, no client errors |
+| 2026-12-04 | #14 | `10a36af` | Core stability (S1/S2) | ✅ deployed; cron SQL functions **not yet** applied |
+| 2026-12-04 | #15 | `382c7a5` | Dashboard redesign (D1) | ✅ deployed; public pages 200 |
+| 2026-12-04 | #16 | `91a0b5a` | Guarded prod migrate works without `DATABASE_URL` in `.env.local` | ✅ deployed |
+| — | #12 | — | Template sign-off (schema-only migration) | ⏸ waiting for the owner's verified backup + migration |
+
+**Production verification limits:** agents have no production test
+account, so post-deploy checks are deployment status, public pages and
+client errors. Authenticated smoke tests (login, navigation, task
+create/edit) need a designated test account in its own workspace, never
+5Spice data.
+
+### B1 — PR 2 Board UX (`feat/phase1-board-ux`)
+
+1.4, 1.5, 1.5a and 1.6 above. Browser-verified: tabs and current state,
+settings menu → anchors, New task (board-scoped; Blank board explains
+itself), quick actions (priority, assign me, move, archive), collapse +
+density persisting across reloads, dark mode, phone (no page overflow),
+0 console errors. Unit 72/72, integration 129/129.
+
+Known: the fixed priority colours (`PRIORITY_META`) have low contrast in
+dark mode, especially "Medium" (older issue, logged for 5.x
+accessibility). Closing a card panel opened via `?card=` leaves the
+parameter in the URL (older behaviour).
 
 ### S3 / M8 — Board-level access control (design only — not implemented)
 
@@ -358,10 +387,10 @@ DB = database impact (None / Additive migration / Data backfill).
 | 1.2 | Org dashboard redesign | 🟡 per-board open/blocked/overdue only | Header + summary strip (Total/Open/Completed/Blocked/Overdue), board overview w/ completion %, upcoming deadlines, needs attention (overdue/blocked/unassigned/awaiting sign-off), recent activity from AuditLog. Aggregate in SQL (`groupBy`/`count`), not JS. "In progress" waits on 1.5b | — | None | ⬜ |
 | 1.2b | "In progress" metric | ❌ no column semantics beyond done/blocked/sign-off | Nullable `Column.statusCategory` enum (TODO/IN_PROGRESS/REVIEW/DONE) set by templates and editable in column settings; existing boards stay null (counted as Open) unless an explicit backfill is approved | 3.1 | Additive migration (+ optional backfill) | ⏸ |
 | 1.3 | Sidebar & navigation | 🟡 5 nav items, search, bell, mobile drawer | Collapsible (icon rail), board quick list, recent boards, pinned boards. Recent/pinned in localStorage for v1 (per-device) — server-side favourites is a later additive table | — | None (v1) | ⬜ |
-| 1.4 | Board header | 🟡 separate link buttons for Backlog/Calendar/Timeline/Manage columns | Shared `BoardHeader`: name, description, view tabs (Board · Backlog · Calendar · Timeline; a List tab only once 2.1 ships), settings menu (columns, card types, fields, automations, save as template), primary "New task" | — | None | ⬜ |
-| 1.5 | Kanban improvements | 🟡 dnd, counts, w-72 columns | ~280px columns, sticky headers, truncation + tooltip, collapsible columns, empty-column state, compact density toggle (localStorage) | 1.4 | None | ⬜ |
-| 1.5a | Progress bar accuracy (A2) | 🔧 | Done segments in success, open segments in neutral shades, explicit "N of M done · P%" label | — | None | ⬜ |
-| 1.6 | Card redesign | 🟡 type, priority, due, checklist, subtasks, comments, assignees, blocked, sign-off | Add overdue badge (not colour-only), attachment count, quick-action menu (priority, assign, move, archive). Task ID once 2.2 lands. Board-level metadata config later (needs board settings JSON) | 2.2 | None (v1) | ⬜ |
+| 1.4 | Board header | ✅ | Shared `BoardHeader` on all five board pages: name, description, view tabs with current state (Board · Backlog · Calendar · Timeline; List waits for 2.1), settings menu → settings sections (columns, card types, custom fields, automations, archived), primary New task (board-scoped dashboard dialog) | — | None | ✅ B1 |
+| 1.5 | Kanban improvements | ✅ | 280px columns; header stays visible while the card list scrolls (`max-h` + inner scroll, sm+); name truncation + tooltip; collapsible columns (still drop targets); empty-column states (incl. filtered / sign-off); compact density toggle. Prefs per user (`src/lib/prefs.ts`): collapse per board, density per workspace | 1.4 | None | ✅ B1 |
+| 1.5a | Progress bar accuracy (A2) | ✅ | Done segments green, open segments alternating neutral, label "N of M done · P%" (or "no Done column") | — | None | ✅ B1 |
+| 1.6 | Card redesign | ✅ v1 | Overdue badge with text, attachment count, "⋯" quick actions (priority, assign/unassign me, move to column with sign-off gate, archive), compact variant. Task ID after 2.2; board-level metadata config later | 2.2 | None (v1) | ✅ B1 |
 | 1.7 | Task detail panel | 🟡 all listed fields exist in one long panel | Header w/ status (column) select + "More" menu (delete behind confirm, archive); primary properties grid; searchable member picker replacing pill list; collapsible sections; blocked reason/blocking card/blocked-since (since = latest CARD_BLOCKED audit row, no migration) | — | None | ⬜ |
 
 ### Phase 2 — Core PM capabilities (P2)
