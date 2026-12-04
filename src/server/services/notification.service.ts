@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Prisma, NotificationType } from "@prisma/client";
 import { sendEmail } from "@/lib/resend";
 import { emailShell, escapeHtml } from "@/lib/email-template";
+import { mentionsToText } from "@/lib/mentions";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
@@ -101,7 +102,7 @@ export async function notifyCardAssigned(
 /// same as before this card supported more than one assignee.
 export async function notifyNewComment(
   db: Prisma.TransactionClient,
-  params: { cardId: string; authorId: string; body: string },
+  params: { cardId: string; authorId: string; body: string; skipUserIds?: string[] },
 ) {
   const card = await db.card.findUnique({ where: { id: params.cardId } });
   if (!card) return;
@@ -113,8 +114,12 @@ export async function notifyNewComment(
   const authorName = author?.fullName ?? author?.email ?? "Someone";
   const url = await cardLink(db, card);
 
+  const bodyText = await mentionBodyText(db, params.body);
+
   for (const { user: assignee } of assignees) {
     if (!assignee || assignee.id === params.authorId) continue;
+    // Mentioned in this same comment: the mention email covers it.
+    if (params.skipUserIds?.includes(assignee.id)) continue;
 
     await sendEmail({
       to: assignee.email,
@@ -122,7 +127,7 @@ export async function notifyNewComment(
       html: emailShell(
         `<p>${escapeHtml(authorName)} commented on a card you're assigned to:</p>
          <p style="font-weight: 600; font-size: 16px;">${escapeHtml(card.title)}</p>
-         <p style="color: #55707D; white-space: pre-wrap;">${escapeHtml(params.body)}</p>`,
+         <p style="color: #55707D; white-space: pre-wrap;">${escapeHtml(bodyText)}</p>`,
         url,
         "View card",
       ),
@@ -247,4 +252,68 @@ export async function notifyCardApproved(
       message: `${approverName} signed off on: ${card.title}`,
     });
   }
+}
+
+/// "<@id>" tokens -> "@Name" for emails, looked up in one query.
+async function mentionBodyText(db: Prisma.TransactionClient, body: string): Promise<string> {
+  const ids = [...body.matchAll(/<@([A-Za-z0-9-]{1,64})>/g)].map((m) => m[1]);
+  if (ids.length === 0) return body;
+  const users = await db.user.findMany({ where: { id: { in: ids } }, select: { id: true, fullName: true, email: true } });
+  const names = new Map(users.map((u) => [u.id, u.fullName ?? u.email]));
+  return mentionsToText(body, (id) => names.get(id));
+}
+
+/// @mentions (Epic 19): email + in-app notification to each mentioned
+/// person. Only ACTIVE members of the card's workspace are notified
+/// (contacts and outsiders can't be mentioned — the ids come from the
+/// comment body, so they're untrusted), never the author themselves.
+/// Returns who was notified, so the caller can skip them in the generic
+/// "new comment" notification.
+export async function notifyMentions(
+  db: Prisma.TransactionClient,
+  params: { cardId: string; authorId: string; body: string; userIds: string[] },
+): Promise<string[]> {
+  const candidates = params.userIds.filter((id) => id !== params.authorId);
+  if (candidates.length === 0) return [];
+
+  const card = await db.card.findUnique({ where: { id: params.cardId } });
+  if (!card) return [];
+
+  const [memberships, author] = await Promise.all([
+    db.membership.findMany({
+      where: { organizationId: card.organizationId, userId: { in: candidates }, status: "ACTIVE" },
+      include: { user: true },
+    }),
+    db.user.findUnique({ where: { id: params.authorId } }),
+  ]);
+  if (memberships.length === 0) return [];
+
+  const authorName = author?.fullName ?? author?.email ?? "Someone";
+  const url = await cardLink(db, card);
+  const bodyText = await mentionBodyText(db, params.body);
+
+  for (const { user } of memberships) {
+    await sendEmail({
+      to: user.email,
+      subject: `${authorName} mentioned you on: ${card.title}`,
+      html: emailShell(
+        `<p>${escapeHtml(authorName)} mentioned you on a card:</p>
+         <p style="font-weight: 600; font-size: 16px;">${escapeHtml(card.title)}</p>
+         <p style="color: #55707D; white-space: pre-wrap;">${escapeHtml(bodyText)}</p>`,
+        url,
+        "View comment",
+      ),
+    });
+
+    await createNotification(db, {
+      organizationId: card.organizationId,
+      userId: user.id,
+      type: "MENTION",
+      cardId: card.id,
+      actorId: params.authorId,
+      message: `${authorName} mentioned you on: ${card.title}`,
+    });
+  }
+
+  return memberships.map((m) => m.userId);
 }

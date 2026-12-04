@@ -30,6 +30,8 @@ import {
 } from "@/lib/optimistic";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { CustomFieldsSection } from "./CustomFieldsSection";
+import { MentionInput } from "./MentionInput";
+import { decodeMentions, encodeMentions, splitMentions, type MentionTarget } from "@/lib/mentions";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
 
@@ -356,6 +358,10 @@ export function CardDetailPanel({
   const [commentDraft, setCommentDraft] = useState("");
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
   const [editingCommentBody, setEditingCommentBody] = useState("");
+  // People picked from the @mention menu, so "@Name" text can be turned
+  // into stable <@userId> tokens on submit (Epic 19).
+  const [commentPicked, setCommentPicked] = useState<MentionTarget[]>([]);
+  const [editingPicked, setEditingPicked] = useState<MentionTarget[]>([]);
   const [checklistDraft, setChecklistDraft] = useState("");
   const [editingDescription, setEditingDescription] = useState(false);
 
@@ -401,6 +407,9 @@ export function CardDetailPanel({
 
   const isAdmin = members.find((m) => m.userId === me?.id)?.role === "ADMIN";
   const approverMember = members.find((m) => m.userId === card.approverId);
+  const mentionTargets: MentionTarget[] = members.map((m) => ({ userId: m.userId, label: memberLabel(m) }));
+  const mentionName = (userId: string) =>
+    mentionTargets.find((m) => m.userId === userId)?.label ?? "former member";
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/20 motion-safe:animate-fade-in" onClick={onClose}>
@@ -949,8 +958,10 @@ export function CardDetailPanel({
                           <button
                             type="button"
                             onClick={() => {
+                              const decoded = decodeMentions(comment.body, mentionTargets);
                               setEditingCommentId(comment.id);
-                              setEditingCommentBody(comment.body);
+                              setEditingCommentBody(decoded.text);
+                              setEditingPicked(decoded.picked);
                             }}
                             className="text-[11px] font-medium text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink focus-visible:opacity-100"
                           >
@@ -979,12 +990,19 @@ export function CardDetailPanel({
                         onSubmit={(e) => {
                           e.preventDefault();
                           if (!editingCommentBody.trim()) return;
-                          updateComment.mutate({ commentId: comment.id, body: editingCommentBody.trim() });
+                          updateComment.mutate({
+                            commentId: comment.id,
+                            body: encodeMentions(editingCommentBody.trim(), editingPicked),
+                          });
                         }}
                       >
-                        <Input
+                        <MentionInput
                           value={editingCommentBody}
-                          onChange={(e) => setEditingCommentBody(e.target.value)}
+                          onChange={setEditingCommentBody}
+                          picked={editingPicked}
+                          onPickedChange={setEditingPicked}
+                          members={mentionTargets}
+                          aria-label="Edit comment"
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === "Escape") {
@@ -1000,7 +1018,15 @@ export function CardDetailPanel({
                       </form>
                     ) : (
                       <p className="mt-1 text-sm whitespace-pre-wrap text-ink">
-                        {comment.body}
+                        {splitMentions(comment.body).map((segment, i) =>
+                          segment.type === "text" ? (
+                            segment.text
+                          ) : (
+                            <span key={i} className="rounded bg-accent/10 px-0.5 font-medium text-accent">
+                              @{mentionName(segment.userId)}
+                            </span>
+                          ),
+                        )}
                       </p>
                     )}
                   </div>
@@ -1015,14 +1041,18 @@ export function CardDetailPanel({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!commentDraft.trim()) return;
-                createComment.mutate({ cardId, body: commentDraft.trim() });
+                createComment.mutate({ cardId, body: encodeMentions(commentDraft.trim(), commentPicked) });
                 setCommentDraft("");
+                setCommentPicked([]);
               }}
             >
-              <Input
+              <MentionInput
                 value={commentDraft}
-                onChange={(e) => setCommentDraft(e.target.value)}
-                placeholder="Write a comment"
+                onChange={setCommentDraft}
+                picked={commentPicked}
+                onPickedChange={setCommentPicked}
+                members={mentionTargets}
+                placeholder="Write a comment — type @ to mention someone"
                 aria-label="Write a comment"
               />
             </form>
