@@ -5,6 +5,8 @@ import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, T
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
+import type { inferRouterOutputs } from "@trpc/server";
+import type { AppRouter } from "@/server/routers/_app";
 import { trpc } from "@/trpc/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -18,10 +20,22 @@ import { PRIORITY_META } from "@/components/board/types";
 import type { CardTypeOption, MemberOption, LabelOption, ContactOption } from "@/components/board/types";
 import { describeAuditLog } from "@/lib/auditLog";
 import { timeAgo } from "@/lib/time";
+import {
+  applyBlockedPatch,
+  applyCardPatch,
+  isTempId,
+  removeById,
+  setChecklistItemDone,
+  tempId,
+} from "@/lib/optimistic";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { CustomFieldsSection } from "./CustomFieldsSection";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
+
+type RouterOutputs = inferRouterOutputs<AppRouter>;
+type CardData = RouterOutputs["card"]["byId"];
+type CommentRow = RouterOutputs["comment"]["list"][number];
 
 // card.dueDate is a real Date instance (superjson-hydrated), not a string
 // — Date.toString() gives a human-readable format like "Wed Aug 12 2026
@@ -126,10 +140,60 @@ export function CardDetailPanel({
     onChanged();
   };
 
-  const updateCard = trpc.card.update.useMutation({ onSuccess: invalidateCard });
-  const toggleBlocked = trpc.card.toggleBlocked.useMutation({ onSuccess: invalidateCard });
-  const setLabels = trpc.card.setLabels.useMutation({ onSuccess: invalidateCard });
-  const setAssignees = trpc.card.setAssignees.useMutation({ onSuccess: invalidateCard });
+  // Optimistic updates (Epic 13): write the expected result into the
+  // card.byId cache immediately, roll back to the snapshot on error, and
+  // refetch on settle either way so the server stays the source of truth.
+  async function patchCachedCard(update: (card: CardData) => CardData) {
+    await utils.card.byId.cancel({ cardId });
+    const previous = utils.card.byId.getData({ cardId });
+    if (previous) utils.card.byId.setData({ cardId }, update(previous));
+    return { previous };
+  }
+  function restoreCachedCard(context: { previous?: CardData } | undefined) {
+    if (context?.previous) utils.card.byId.setData({ cardId }, context.previous);
+  }
+
+  async function patchCachedComments(update: (rows: CommentRow[]) => CommentRow[]) {
+    await utils.comment.list.cancel({ cardId });
+    const previous = utils.comment.list.getData({ cardId });
+    if (previous) utils.comment.list.setData({ cardId }, update(previous));
+    return { previous };
+  }
+  function restoreCachedComments(context: { previous?: CommentRow[] } | undefined) {
+    if (context?.previous) utils.comment.list.setData({ cardId }, context.previous);
+  }
+
+  const updateCard = trpc.card.update.useMutation({
+    onMutate: (input) => patchCachedCard((c) => applyCardPatch(c, input)),
+    onError: (_err, _input, context) => restoreCachedCard(context),
+    onSettled: invalidateCard,
+  });
+  const toggleBlocked = trpc.card.toggleBlocked.useMutation({
+    onMutate: (input) => patchCachedCard((c) => applyBlockedPatch(c, input)),
+    onError: (_err, _input, context) => restoreCachedCard(context),
+    onSettled: invalidateCard,
+  });
+  // Labels/assignees already update their drafts synchronously on click
+  // (see labelsDraft/assigneesDraft below); on failure, put the drafts
+  // back to whatever the server last said.
+  const setLabels = trpc.card.setLabels.useMutation({
+    onError: () => {
+      const current = utils.card.byId.getData({ cardId });
+      if (current) setLabelsDraft(current.labels.map((l) => l.label.id));
+    },
+    onSettled: invalidateCard,
+  });
+  const setAssignees = trpc.card.setAssignees.useMutation({
+    onError: () => {
+      const current = utils.card.byId.getData({ cardId });
+      if (current) {
+        setAssigneesDraft(
+          current.assignees.map((a) => (a.user ? { userId: a.user.id } : { contactId: a.contact!.id })),
+        );
+      }
+    },
+    onSettled: invalidateCard,
+  });
   const deleteCard = trpc.card.delete.useMutation({
     onSuccess: () => {
       onChanged();
@@ -137,20 +201,80 @@ export function CardDetailPanel({
     },
   });
   const createComment = trpc.comment.create.useMutation({
-    onSuccess: () => utils.comment.list.invalidate({ cardId }),
+    onMutate: (input) =>
+      patchCachedComments((rows) => {
+        if (!me) return rows;
+        const now = new Date();
+        return [
+          ...rows,
+          {
+            id: tempId(),
+            organizationId: card?.organizationId ?? "",
+            cardId,
+            authorId: me.id,
+            author: me,
+            body: input.body,
+            createdAt: now,
+            updatedAt: now,
+            editedAt: null,
+          },
+        ];
+      }),
+    // Rate-limited (Epic 8.2) — a rejected comment must disappear, not
+    // linger as if it had posted.
+    onError: (_err, _input, context) => restoreCachedComments(context),
+    onSettled: () => utils.comment.list.invalidate({ cardId }),
   });
   const updateComment = trpc.comment.update.useMutation({
-    onSuccess: () => {
-      utils.comment.list.invalidate({ cardId });
+    onMutate: (input) => {
       setEditingCommentId(null);
+      return patchCachedComments((rows) =>
+        rows.map((row) => (row.id === input.commentId ? { ...row, body: input.body, editedAt: new Date() } : row)),
+      );
     },
+    onError: (_err, _input, context) => restoreCachedComments(context),
+    onSettled: () => utils.comment.list.invalidate({ cardId }),
   });
   const deleteComment = trpc.comment.delete.useMutation({
-    onSuccess: () => utils.comment.list.invalidate({ cardId }),
+    onMutate: (input) => patchCachedComments((rows) => removeById(rows, input.commentId)),
+    onError: (_err, _input, context) => restoreCachedComments(context),
+    onSettled: () => utils.comment.list.invalidate({ cardId }),
   });
-  const createChecklistItem = trpc.checklist.create.useMutation({ onSuccess: invalidateCard });
-  const toggleChecklistItem = trpc.checklist.toggle.useMutation({ onSuccess: invalidateCard });
-  const deleteChecklistItem = trpc.checklist.delete.useMutation({ onSuccess: invalidateCard });
+  const createChecklistItem = trpc.checklist.create.useMutation({
+    onMutate: (input) =>
+      patchCachedCard((c) => ({
+        ...c,
+        checklistItems: [
+          ...c.checklistItems,
+          {
+            id: tempId(),
+            organizationId: c.organizationId,
+            cardId,
+            text: input.text,
+            isDone: false,
+            // Display-only; the refetch replaces this row with the
+            // server's, which carries the real fractional position.
+            position: "",
+            completedById: null,
+            completedAt: null,
+            createdAt: new Date(),
+          },
+        ],
+      })),
+    onError: (_err, _input, context) => restoreCachedCard(context),
+    onSettled: invalidateCard,
+  });
+  const toggleChecklistItem = trpc.checklist.toggle.useMutation({
+    onMutate: (input) => patchCachedCard((c) => setChecklistItemDone(c, input.itemId, input.isDone)),
+    onError: (_err, _input, context) => restoreCachedCard(context),
+    onSettled: invalidateCard,
+  });
+  const deleteChecklistItem = trpc.checklist.delete.useMutation({
+    onMutate: (input) =>
+      patchCachedCard((c) => ({ ...c, checklistItems: removeById(c.checklistItems, input.itemId) })),
+    onError: (_err, _input, context) => restoreCachedCard(context),
+    onSettled: invalidateCard,
+  });
 
   const [titleDraft, setTitleDraft] = useState("");
   const [descDraft, setDescDraft] = useState("");
@@ -643,9 +767,10 @@ export function CardDetailPanel({
             </div>
             <div className="space-y-1">
               {card.checklistItems.map((item) => (
-                <div key={item.id} className="group flex items-center gap-2">
+                <div key={item.id} className={cn("group flex items-center gap-2", isTempId(item.id) && "opacity-60")}>
                   <Checkbox
                     checked={item.isDone}
+                    disabled={isTempId(item.id)}
                     onChange={(e) =>
                       toggleChecklistItem.mutate({ itemId: item.id, isDone: e.target.checked })
                     }
@@ -657,6 +782,7 @@ export function CardDetailPanel({
                   </span>
                   <button
                     onClick={() => deleteChecklistItem.mutate({ itemId: item.id })}
+                    disabled={isTempId(item.id)}
                     aria-label="Delete checklist item"
                     className="text-[#55707D] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-[#C1440E] focus-visible:opacity-100 dark:text-[#8FA8B3] dark:hover:text-[#E8703A]"
                   >
@@ -691,12 +817,16 @@ export function CardDetailPanel({
             </div>
             <div className="space-y-3">
               {comments?.map((comment) => {
-                const isOwn = comment.authorId === me?.id;
-                const canDelete = isOwn || isAdmin;
+                const isPending = isTempId(comment.id);
+                const isOwn = comment.authorId === me?.id && !isPending;
+                const canDelete = (isOwn || isAdmin) && !isPending;
                 const isEditing = editingCommentId === comment.id;
 
                 return (
-                  <div key={comment.id} className="group rounded-md bg-[#EEF2F0] p-2 dark:bg-[#0B1F2E]">
+                  <div
+                    key={comment.id}
+                    className={cn("group rounded-md bg-[#EEF2F0] p-2 dark:bg-[#0B1F2E]", isPending && "opacity-60")}
+                  >
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-medium text-[#14242E] dark:text-[#E7EEF0]">
                         {comment.author.fullName ?? comment.author.email}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import {
@@ -33,6 +33,7 @@ import {
 } from "./swimlanes";
 import { Select } from "@/components/ui/select";
 import { CardDetailPanel } from "@/components/card-detail/CardDetailPanel";
+import { addCardToColumn, isTempId, makeTempBoardCard, removeCardFromColumns } from "@/lib/optimistic";
 import type { BoardColumn, CardTypeOption, MemberOption, LabelOption, ContactOption } from "./types";
 
 export function Board({
@@ -125,7 +126,27 @@ export function Board({
       }))
     : columns;
 
+  // Optimistic moves/creates (Epic 13) update `columns` locally before
+  // the server answers. A refresh landing mid-flight — the realtime echo
+  // of our own first move, say, while a second move is still pending —
+  // would snap cards back to server state and then forward again. So
+  // while any board mutation is pending, refreshes are skipped, and the
+  // last mutation to settle runs one refresh to reconcile everything.
+  const pendingMutations = useRef(0);
+
+  function beginMutation() {
+    pendingMutations.current += 1;
+  }
+
+  function endMutation() {
+    pendingMutations.current -= 1;
+    if (pendingMutations.current === 0) {
+      void refreshBoard();
+    }
+  }
+
   async function refreshBoard() {
+    if (pendingMutations.current > 0) return;
     // Refetches both columns and cards (not just cards) so a column
     // added/renamed/reordered/deleted by another session — not just a
     // card change — is reflected too; both tables feed this same view
@@ -134,6 +155,9 @@ export function Board({
       utils.board.byId.fetch({ boardId }),
       utils.card.listByBoard.fetch({ boardId }),
     ]);
+    // A mutation may have started while this fetch was in flight; its
+    // settle will refresh again, so don't clobber its optimistic state.
+    if (pendingMutations.current > 0) return;
     setColumns(
       board.columns.map((col) => ({
         ...col,
@@ -156,6 +180,8 @@ export function Board({
     const activeId = String(active.id);
     const overId = String(over.id);
     if (activeId === overId) return;
+    // A just-created card has no server ID yet; let card.create settle.
+    if (isTempId(activeId)) return;
 
     const sourceColumn = columns.find((col) => col.cards.some((c) => c.id === activeId));
     const targetColumn =
@@ -180,6 +206,7 @@ export function Board({
     const before = targetCardsWithoutActive[insertIndex - 1]?.position ?? null;
     const after = targetCardsWithoutActive[insertIndex]?.position ?? null;
 
+    const snapshot = columns;
     setColumns((prev) =>
       prev.map((col) => {
         if (col.id === sourceColumn.id && col.id === targetColumn.id) {
@@ -199,20 +226,38 @@ export function Board({
       }),
     );
 
+    // Rolls back to the board as it was just before this drag — not to
+    // initialColumns (the server render), which would also undo every
+    // other change made since the page loaded.
+    beginMutation();
     moveCard.mutate(
       { cardId: activeId, columnId: targetColumn.id, beforePosition: before, afterPosition: after },
       {
-        onError: () => setColumns(initialColumns),
-        onSuccess: () => refreshBoard(),
+        onError: () => setColumns(snapshot),
+        onSettled: endMutation,
       },
     );
   }
 
   function handleAddCard(columnId: string, title: string) {
+    const column = columns.find((c) => c.id === columnId);
+    if (!column) return;
+    const tempCard = makeTempBoardCard(column, title);
+    setColumns((prev) => addCardToColumn(prev, columnId, tempCard));
+
+    // The settle refresh swaps the placeholder for the real card.
+    beginMutation();
     createCard.mutate(
       { boardId, columnId, title },
-      { onSuccess: () => refreshBoard() },
+      {
+        onError: () => setColumns((prev) => removeCardFromColumns(prev, tempCard.id)),
+        onSettled: endMutation,
+      },
     );
+  }
+
+  function openCard(cardId: string) {
+    if (!isTempId(cardId)) setOpenCardId(cardId);
   }
 
   // Cards already visually group by column, and "filter by column" isn't
@@ -346,7 +391,7 @@ export function Board({
               column={column}
               groupBy={groupBy}
               bands={bands}
-              onOpenCard={setOpenCardId}
+              onOpenCard={openCard}
               onAddCard={handleAddCard}
               highlighted={highlightedColumnId === column.id}
             />
