@@ -15,6 +15,9 @@ import {
 /// cron's overdue SQL function, and tenant isolation on automation_runs.
 describe("automations", () => {
   const db = new Client({ connectionString: process.env.DIRECT_URL });
+  // app_user connection — the role the cron's Prisma client uses (SET ROLE
+  // from DIRECT_URL isn't possible on Supabase: postgres isn't superuser).
+  const appDb = new Client({ connectionString: process.env.DATABASE_URL });
   const orgIds: string[] = [];
   const userIds: string[] = [];
 
@@ -37,6 +40,7 @@ describe("automations", () => {
 
   beforeAll(async () => {
     await db.connect();
+    await appDb.connect();
     org = await createTestOrg(db, "Automations Org");
     orgIds.push(org.id);
     const [admin, member, pm] = await Promise.all([createTestUser(db), createTestUser(db), createTestUser(db)]);
@@ -61,6 +65,7 @@ describe("automations", () => {
     await deleteTestOrgs(db, orgIds);
     await deleteTestUsers(db, userIds);
     await db.end();
+    await appDb.end();
   });
 
   it("COLUMN_ENTERED → ADD_LABEL labels a card when it's moved in", async () => {
@@ -185,23 +190,24 @@ describe("automations", () => {
 
     // Processes every workspace, so run as app_user inside a rolled-back
     // transaction and only look at this card (same as due-reminders).
-    await db.query("begin");
+    await appDb.query("begin");
     try {
-      await db.query("set local role app_user");
-      const first = await db.query("select * from app.run_overdue_automations()");
+      const first = await appDb.query("select * from app.run_overdue_automations()");
       expect(first.rows.filter((r) => r.card_id === card.id)).toEqual([
         expect.objectContaining({ automation_id: automation.id, action: "ADD_LABEL" }),
       ]);
-      const label = await db.query("select 1 from card_labels where card_id = $1 and label_id = $2", [
+      // card_labels is RLS-scoped through the card's org: read as a member.
+      await appDb.query("select set_config('request.jwt.claim.sub', $1, true)", [adminId]);
+      const label = await appDb.query("select 1 from card_labels where card_id = $1 and label_id = $2", [
         card.id,
         lateLabelId,
       ]);
       expect(label.rowCount).toBe(1);
 
-      const second = await db.query("select * from app.run_overdue_automations()");
+      const second = await appDb.query("select * from app.run_overdue_automations()");
       expect(second.rows.filter((r) => r.card_id === card.id)).toEqual([]);
     } finally {
-      await db.query("rollback");
+      await appDb.query("rollback");
     }
   });
 
@@ -226,14 +232,13 @@ describe("automations", () => {
     userIds.push(outsider.id);
 
     const visibleTo = async (userId: string) => {
-      await db.query("begin");
+      await appDb.query("begin");
       try {
-        await db.query("set local role app_user");
-        await db.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
-        const { rowCount } = await db.query("select 1 from automation_runs where id = $1", [runId]);
+        await appDb.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+        const { rowCount } = await appDb.query("select 1 from automation_runs where id = $1", [runId]);
         return rowCount;
       } finally {
-        await db.query("rollback");
+        await appDb.query("rollback");
       }
     };
     expect(await visibleTo(memberId)).toBe(1);
