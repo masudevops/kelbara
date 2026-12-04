@@ -10,6 +10,7 @@ import {
   GanttChartSquare,
   Kanban,
   ListTodo,
+  Table2,
   Lock,
   Plus,
   Settings2,
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { NewTaskDialog, type NewTaskBoard } from "@/components/dashboard/NewTaskDialog";
 
-export type BoardView = "board" | "backlog" | "calendar" | "timeline" | "settings";
+export type BoardView = "board" | "list" | "backlog" | "calendar" | "timeline" | "settings";
 
 /// Fired after a task is created from the header, so a mounted Board can
 /// refresh without waiting for the realtime echo.
@@ -29,6 +30,7 @@ export const BOARD_REFRESH_EVENT = "kelbara:board-refresh";
 
 const VIEWS: { key: Exclude<BoardView, "settings">; label: string; path: string; icon: typeof Kanban }[] = [
   { key: "board", label: "Board", path: "", icon: Kanban },
+  { key: "list", label: "List", path: "/list", icon: Table2 },
   { key: "backlog", label: "Backlog", path: "/backlog", icon: ListTodo },
   { key: "calendar", label: "Calendar", path: "/calendar", icon: CalendarDays },
   { key: "timeline", label: "Timeline", path: "/timeline", icon: GanttChartSquare },

@@ -278,7 +278,7 @@ async function main() {
       await page.goto(boardUrl);
     });
 
-    for (const view of ["Backlog", "Calendar", "Timeline"]) {
+    for (const view of ["List", "Backlog", "Calendar", "Timeline"]) {
       await check(`${view} view`, async () => {
         await page.getByRole("navigation", { name: "Board views" }).getByRole("link", { name: view }).click();
         await page.waitForURL(new RegExp(`/${view.toLowerCase()}$`), { timeout: 30000 });
