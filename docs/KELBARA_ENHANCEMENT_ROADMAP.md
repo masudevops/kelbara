@@ -415,6 +415,53 @@ backfill are covered by the triggers.
 Release sequence: verified backup → expand migration → backfill → merge
 (this PR) → contract migration (NOT NULL) + policies + app (M8b).
 
+### M8b — Board-level authorization (`feat/board-access`)
+
+**Permission matrix** (enforced by Postgres RLS; the API mirrors it in
+`src/server/board-access.ts` for clear errors and non-RLS actions):
+
+| Action | Viewer | Editor | Manager | Workspace admin | Workspace member, WORKSPACE board | Member without role, RESTRICTED board |
+|---|---|---|---|---|---|---|
+| See board, tasks, comments, checklists, fields, activity, files | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ (board invisible) |
+| Create/edit tasks, comments, checklists, files, labels, assignees; move; archive/restore | ❌ | ✅ | ✅ | ✅ | ✅ | ❌ |
+| Columns, card types, custom fields | ❌ | ❌ | ✅ | ✅ | ✅ (as before) | ❌ |
+| Sign-off gates, automations | ❌ | ❌ | ✅ | ✅ | ❌ (admin-only, as before) | ❌ |
+| Visibility, board members and roles | ❌ | ❌ | ✅ | ✅ | ❌ | ❌ |
+| Permanently delete archived tasks, delete board | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Approver / assignee eligibility | approver needs edit; assignee needs read | | | | | |
+
+No escalation: board members must be active members of the board's
+workspace (checked in the API and in the `board_members` policy),
+workspace admins always manage every board and can't be given or lose
+board roles, and visibility can only be changed by managers or admins (a
+DB trigger guards this even against direct SQL).
+
+**Coverage:** board list/URL/task URL, search, dashboard, My Work,
+backlog, calendar, timeline (all RLS); comments, checklists, custom field
+definitions and values, attachments + storage files (014) + 10-minute
+signed URLs, labels, assignees, parent/blocking (same-board only), sign-off,
+audit history, notifications (fan-out filtered, and reads filtered once
+access is revoked), email reminders and overdue automations (011/012 skip
+people without access), realtime (RLS under `authenticated`), CSV export
+(client data, RLS), archived tasks, board settings by role.
+
+**Rollout (expand → contract):** (done, PR #25) expand migration + backfill.
+This PR: verified backup → contract + audit-enum migrations →
+`db:sql:prod -- 013 011 012 014` (one transaction) → merge/deploy → QA
+smoke incl. restricted boards. The currently deployed app stays
+compatible at every step: triggers fill `board_id` for its inserts, and
+with every board still WORKSPACE the new policies grant exactly the old
+access. Restricted boards only become possible once the new app (with the
+Access UI) is live.
+
+**Rollback / forward recovery:** an app rollback (Vercel) is safe:
+restriction lives in Postgres, so older code can't expose restricted
+boards. Never revert 013/014 while any board is RESTRICTED. If the policies
+must be rolled back, first set every board to WORKSPACE (with owner
+approval, since that widens access), then re-apply 002/004/011/012 from
+the previous commit. The contract migration (NOT NULL) needs no rollback;
+dropping it isn't required for any app version.
+
 ### S3 / M8 — Board-level access control (design only — not implemented)
 
 - `Board.visibility` enum `WORKSPACE` (default; **every existing board**,

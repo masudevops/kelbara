@@ -30,6 +30,8 @@ export type QaCredentials = {
   workspaceName: string;
   admin: Login;
   member?: Login;
+  /// Workspace member with no role on the restricted QA board.
+  noAccess?: Login;
 };
 
 export const QA_WORKSPACE = "Kelbara QA";
@@ -37,7 +39,13 @@ export const QA_SLUG = "kelbara-qa";
 const QA_USERS = {
   admin: { email: "qa-admin@kelbara.test", fullName: "QA Admin" },
   member: { email: "qa-member@kelbara.test", fullName: "QA Member" },
+  noAccess: { email: "qa-noaccess@kelbara.test", fullName: "QA No Access" },
 } as const;
+
+/// Restricted board for board-level access checks: qa-member is a VIEWER,
+/// qa-noaccess has no role. Its card title is unique so search leaks show up.
+export const QA_RESTRICTED_BOARD = "QA Restricted";
+export const QA_RESTRICTED_CARD = "QA restricted sample 9f3c";
 
 /// Boards covering every template; "QA Smoke" is the one the smoke test edits.
 const QA_BOARDS: { name: string; template: string | null; cards: string[] }[] = [
@@ -46,6 +54,7 @@ const QA_BOARDS: { name: string; template: string | null; cards: string[] }[] = 
   { name: "QA Construction", template: "CONSTRUCTION", cards: ["QA sample: framing inspection", "QA sample: punch list"] },
   { name: "QA General PM", template: "GENERAL_PM", cards: ["QA sample: kickoff", "QA sample: weekly report"] },
   { name: "QA Blank", template: null, cards: [] },
+  { name: QA_RESTRICTED_BOARD, template: "GENERAL_PM", cards: [QA_RESTRICTED_CARD] },
 ];
 
 export function qaCredentialsPath(target: QaTarget): string {
@@ -113,26 +122,34 @@ async function ensureLogin(admin: AdminClient, role: keyof typeof QA_USERS, stor
 }
 
 /// Provisions the QA logins, workspace, memberships and boards. Idempotent.
-export async function provisionQa(params: { supabaseUrl: string; secretKey: string; directUrl: string; baseUrl: string }) {
+export async function provisionQa(params: {
+  supabaseUrl: string;
+  secretKey: string;
+  directUrl: string;
+  baseUrl: string;
+  target?: QaTarget;
+}) {
   const admin = createClient(params.supabaseUrl, params.secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   });
-  const file = qaCredentialsPath("production");
+  const file = qaCredentialsPath(params.target ?? "production");
   const stored = fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as Partial<QaCredentials>) : {};
 
   const qaAdmin = await ensureLogin(admin, "admin", stored.admin);
   const qaMember = await ensureLogin(admin, "member", stored.member);
+  const qaNoAccess = await ensureLogin(admin, "noAccess", stored.noAccess);
   const credentials: QaCredentials = {
     baseUrl: params.baseUrl,
     workspaceName: QA_WORKSPACE,
     admin: qaAdmin.login,
     member: qaMember.login,
+    noAccess: qaNoAccess.login,
   };
   fs.writeFileSync(file, JSON.stringify(credentials, null, 2), { mode: 0o600 });
 
   const prisma = new PrismaClient({ datasources: { db: { url: params.directUrl } } });
   try {
-    const qaIds = new Set([qaAdmin.id, qaMember.id]);
+    const qaIds = new Set([qaAdmin.id, qaMember.id, qaNoAccess.id]);
 
     // Isolation first: the QA users may belong to the QA workspace only,
     // and the QA slug may hold QA users only.
@@ -152,7 +169,7 @@ export async function provisionQa(params: { supabaseUrl: string; secretKey: stri
       }
     }
 
-    for (const u of [qaAdmin, qaMember]) {
+    for (const u of [qaAdmin, qaMember, qaNoAccess]) {
       await prisma.user.upsert({
         where: { id: u.id },
         update: { email: u.email },
@@ -169,11 +186,13 @@ export async function provisionQa(params: { supabaseUrl: string; secretKey: stri
       console.log(`  created workspace "${QA_WORKSPACE}"`);
     }
     const organizationId = org.id;
-    await prisma.membership.upsert({
-      where: { organizationId_userId: { organizationId, userId: qaMember.id } },
-      update: { role: "MEMBER", status: "ACTIVE" },
-      create: { organizationId, userId: qaMember.id, role: "MEMBER", status: "ACTIVE" },
-    });
+    for (const u of [qaMember, qaNoAccess]) {
+      await prisma.membership.upsert({
+        where: { organizationId_userId: { organizationId, userId: u.id } },
+        update: { role: "MEMBER", status: "ACTIVE" },
+        create: { organizationId, userId: u.id, role: "MEMBER", status: "ACTIVE" },
+      });
+    }
 
     for (const spec of QA_BOARDS) {
       const existing = await prisma.board.findFirst({ where: { organizationId, name: spec.name, archivedAt: null } });
@@ -198,7 +217,16 @@ export async function provisionQa(params: { supabaseUrl: string; secretKey: stri
       }
       console.log(`  created board "${spec.name}"`);
     }
-    console.log(`  QA workspace ready: ${QA_BOARDS.length} boards, admin + member, isolated`);
+    // Restricted board: only the admin (implicitly) and qa-member as VIEWER.
+    const restricted = await prisma.board.findFirstOrThrow({ where: { organizationId, name: QA_RESTRICTED_BOARD, archivedAt: null } });
+    await prisma.board.update({ where: { id: restricted.id }, data: { visibility: "RESTRICTED" } });
+    await prisma.boardMember.upsert({
+      where: { boardId_userId: { boardId: restricted.id, userId: qaMember.id } },
+      update: { role: "VIEWER" },
+      create: { organizationId, boardId: restricted.id, userId: qaMember.id, role: "VIEWER" },
+    });
+    await prisma.boardMember.deleteMany({ where: { boardId: restricted.id, userId: qaNoAccess.id } });
+    console.log(`  QA workspace ready: ${QA_BOARDS.length} boards (1 restricted), admin + member + no-access member, isolated`);
   } finally {
     await prisma.$disconnect();
   }

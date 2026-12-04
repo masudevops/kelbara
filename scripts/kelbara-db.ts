@@ -469,6 +469,19 @@ async function main() {
       return;
     }
 
+    case "qa-account": {
+      // Same provisioning against the local stack (its own default keys).
+      const env = buildLocalEnv("development");
+      await provisionQa({
+        supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL!,
+        secretKey: env.SUPABASE_SECRET_KEY!,
+        directUrl: env.DIRECT_URL!,
+        baseUrl: "http://localhost:3000",
+        target: "local",
+      });
+      return;
+    }
+
     case "studio":
       run(bin("prisma"), ["studio", ...rest], buildLocalEnv("development"));
       return;
