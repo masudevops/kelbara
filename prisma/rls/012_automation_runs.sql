@@ -58,6 +58,8 @@ as $$
       c.due_date
     from automations a
     join cards c on c.board_id = a.board_id
+    -- Deleting a board archives it; its automations stop firing.
+    join boards b on b.id = c.board_id and b.archived_at is null
     join columns col on col.id = c.column_id and not col.is_done_column
     where a.enabled
       and a.trigger_type = 'CARD_OVERDUE'

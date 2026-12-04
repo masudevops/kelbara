@@ -142,6 +142,25 @@ describe("due-date reminders", () => {
     });
   });
 
+  it("skips archived cards and cards on deleted (archived) boards", async () => {
+    const archived = await dueCard("Archived, due tomorrow", 1);
+    await callerAs(adminId).card.setArchived({ cardId: archived.id, archived: true });
+
+    const caller = callerAs(adminId);
+    const goneBoard = await caller.board.create({ organizationId: org.id, name: "Deleted board" });
+    const goneColumn = (await caller.column.create({ boardId: goneBoard.id, name: "To Do" })).id;
+    const onGoneBoard = await caller.card.create({ boardId: goneBoard.id, columnId: goneColumn, title: "On deleted board" });
+    await caller.card.update({ cardId: onGoneBoard.id, dueDate: dayOffset(-1) });
+    await caller.card.setAssignees({ cardId: onGoneBoard.id, assignees: [{ userId: assigneeId }] });
+    await caller.board.archive({ boardId: goneBoard.id });
+
+    await inRolledBackTx(async () => {
+      const ids = (await runReminders()).map((r) => r.card_id);
+      expect(ids).not.toContain(archived.id);
+      expect(ids).not.toContain(onGoneBoard.id);
+    });
+  });
+
   it("skips assignees whose membership isn't ACTIVE", async () => {
     const card = await dueCard("Suspended assignee", 1);
     // Suspended (committed, on the fixture org only) so the separate
