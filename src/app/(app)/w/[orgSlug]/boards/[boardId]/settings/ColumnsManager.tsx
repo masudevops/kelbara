@@ -6,6 +6,7 @@ import { trpc } from "@/trpc/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { useToast } from "@/components/ui/toast";
 
 type Column = {
   id: string;
@@ -35,6 +36,27 @@ export function ColumnsManager({
 
   const createColumn = trpc.column.create.useMutation({ onSuccess: refresh });
   const updateColumn = trpc.column.update.useMutation({ onSuccess: refresh });
+  const toast = useToast();
+
+  /// Checkbox settings flip immediately (Epic 18 — the e2e run found they
+  /// didn't reflect a click until the server answered), and roll back with
+  /// a toast if the save fails (e.g. a member toggling the admin-only
+  /// sign-off gate).
+  function toggleSetting(
+    columnId: string,
+    patch: Partial<Pick<Column, "isBlockedColumn" | "isDoneColumn" | "requiresApproval">>,
+  ) {
+    setColumns((prev) => prev.map((c) => (c.id === columnId ? { ...c, ...patch } : c)));
+    updateColumn.mutate(
+      { columnId, ...patch },
+      {
+        onError: (err) => {
+          void refresh();
+          toast(err.data?.code === "FORBIDDEN" ? err.message : "Couldn't save that setting.", "error");
+        },
+      },
+    );
+  }
   const reorderColumn = trpc.column.reorder.useMutation({ onSuccess: refresh });
   const deleteColumn = trpc.column.delete.useMutation({ onSuccess: refresh });
 
@@ -133,18 +155,14 @@ export function ColumnsManager({
               <label className="flex items-center gap-1.5 text-xs text-ink-muted">
                 <Checkbox
                   checked={column.isBlockedColumn}
-                  onChange={(e) =>
-                    updateColumn.mutate({ columnId: column.id, isBlockedColumn: e.target.checked })
-                  }
+                  onChange={(e) => toggleSetting(column.id, { isBlockedColumn: e.target.checked })}
                 />
                 Blocked column
               </label>
               <label className="flex items-center gap-1.5 text-xs text-ink-muted">
                 <Checkbox
                   checked={column.isDoneColumn}
-                  onChange={(e) =>
-                    updateColumn.mutate({ columnId: column.id, isDoneColumn: e.target.checked })
-                  }
+                  onChange={(e) => toggleSetting(column.id, { isDoneColumn: e.target.checked })}
                 />
                 Done column
               </label>
@@ -161,9 +179,7 @@ export function ColumnsManager({
                 <Checkbox
                   checked={column.requiresApproval}
                   disabled={!isAdmin}
-                  onChange={(e) =>
-                    updateColumn.mutate({ columnId: column.id, requiresApproval: e.target.checked })
-                  }
+                  onChange={(e) => toggleSetting(column.id, { requiresApproval: e.target.checked })}
                 />
                 Requires sign-off
               </label>

@@ -67,20 +67,20 @@ export function Column({
             {String(column.cards.length).padStart(2, "0")}
           </span>
           {column.isBlockedColumn && (
-            <span className="rounded bg-[#C1440E]/10 px-1.5 py-0.5 text-[9px] font-medium text-danger dark:bg-[#E8703A]/22">
+            <span className="rounded bg-[#C1440E]/10 px-1.5 py-0.5 text-[11px] font-medium text-danger dark:bg-[#E8703A]/22">
               blocked
             </span>
           )}
           {column.requiresApproval && (
             <span
               title="Cards need sign-off before they can move here"
-              className="rounded bg-[#6554C0]/10 px-1.5 py-0.5 text-[9px] font-medium text-violet dark:bg-[#8777D9]/22"
+              className="rounded bg-[#6554C0]/10 px-1.5 py-0.5 text-[11px] font-medium text-violet dark:bg-[#8777D9]/22"
             >
               sign-off
             </span>
           )}
           {column.isDoneColumn && (
-            <span className="rounded bg-[#0F7A5C]/10 px-1.5 py-0.5 text-[9px] font-medium text-success dark:bg-[#3FBF95]/22">
+            <span className="rounded bg-[#0F7A5C]/10 px-1.5 py-0.5 text-[11px] font-medium text-success dark:bg-[#3FBF95]/22">
               done
             </span>
           )}
@@ -104,7 +104,7 @@ export function Column({
                 if (cards.length === 0) return null;
                 return (
                   <div key={band.key} className="space-y-2">
-                    <p className="px-0.5 text-[10px] font-medium tracking-wide text-ink-muted uppercase">
+                    <p className="px-0.5 text-[11px] font-medium tracking-wide text-ink-muted uppercase">
                       {band.label} <span className="normal-case">({cards.length})</span>
                     </p>
                     {cards.map((card) => (

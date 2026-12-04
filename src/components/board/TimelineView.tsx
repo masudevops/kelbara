@@ -74,7 +74,7 @@ export function TimelineView({
             {days.map((day, i) => (
               <div
                 key={i}
-                className="flex shrink-0 flex-col items-center border-r border-line py-1 text-[10px] text-ink-muted last:border-r-0"
+                className="flex shrink-0 flex-col items-center border-r border-line py-1 text-[11px] text-ink-muted last:border-r-0"
                 style={{ width: DAY_WIDTH }}
               >
                 <span>{day.getDate() === 1 ? day.toLocaleDateString(undefined, { month: "short" }) : " "}</span>

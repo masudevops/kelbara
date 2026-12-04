@@ -57,7 +57,7 @@ export default async function WorkspaceHome({
                       {board.boardName}
                     </h2>
                   </div>
-                  <span className="font-[family-name:var(--font-plex-mono)] text-[10px] text-ink-muted">
+                  <span className="font-[family-name:var(--font-plex-mono)] text-[11px] text-ink-muted">
                     SHT.{String(i + 1).padStart(2, "0")}
                   </span>
                 </div>

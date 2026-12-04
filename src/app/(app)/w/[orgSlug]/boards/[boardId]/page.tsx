@@ -37,7 +37,7 @@ export default async function BoardPage({
   }));
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-6 py-10">
+    <div className="flex w-full flex-1 flex-col px-6 py-10">
       <PageHeader
         title={board.name}
         description={board.description}

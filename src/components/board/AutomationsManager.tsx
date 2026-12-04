@@ -20,6 +20,7 @@ import {
   type Trigger,
 } from "@/lib/automation-rules";
 import type { LabelOption, MemberOption } from "./types";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type Automation = inferRouterOutputs<AppRouter>["automation"]["list"][number];
 type ColumnOption = { id: string; name: string };
@@ -41,6 +42,7 @@ export function AutomationsManager({
   labels: LabelOption[];
   members: MemberOption[];
 }) {
+  const confirm = useConfirm();
   const utils = trpc.useUtils();
   const { data: automations } = trpc.automation.list.useQuery(
     { boardId },
@@ -108,8 +110,8 @@ export function AutomationsManager({
                   </label>
                   <button
                     type="button"
-                    onClick={() => {
-                      if (confirm(`Delete automation "${a.name}"?`)) {
+                    onClick={async () => {
+                      if (await confirm({ title: `Delete automation "${a.name}"?` })) {
                         deleteAutomation.mutate({ automationId: a.id });
                       }
                     }}

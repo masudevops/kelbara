@@ -2,7 +2,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 export default function BoardLoading() {
   return (
-    <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col px-6 py-10" aria-busy="true">
+    <div className="flex w-full flex-1 flex-col px-6 py-10" aria-busy="true">
       <span className="sr-only">Loading board…</span>
       <Skeleton className="mb-6 h-8 w-64" />
       <div className="flex gap-4 overflow-hidden">

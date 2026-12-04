@@ -7,6 +7,7 @@ import { trpc } from "@/trpc/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type WorkflowTemplate = {
   id: string;
@@ -58,6 +59,7 @@ export function NewBoardForm({
   orgSlug: string;
   initialTemplates: WorkflowTemplate[];
 }) {
+  const confirm = useConfirm();
   const router = useRouter();
   const utils = trpc.useUtils();
   const { data: templates } = trpc.workflowTemplate.list.useQuery(
@@ -150,9 +152,9 @@ export function NewBoardForm({
                 {!template.isBuiltIn && (
                   <button
                     type="button"
-                    onClick={(e) => {
+                    onClick={async (e) => {
                       e.stopPropagation();
-                      if (confirm(`Delete the "${template.name}" template? This won't affect boards already created from it.`)) {
+                      if (await confirm({ title: `Delete the "${template.name}" template?`, description: "Boards already created from it aren't affected." })) {
                         deleteTemplate.mutate({ templateId: template.id });
                       }
                     }}

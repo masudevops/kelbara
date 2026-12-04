@@ -6,6 +6,7 @@ import { trpc } from "@/trpc/client";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type CardTypeOption = {
   id: string;
@@ -259,6 +260,7 @@ function describeRollup(rollup: RollupShape, definitions: { id: string; name: st
 }
 
 function CardTypeFields({ organizationId, cardType }: { organizationId: string; cardType: CardTypeOption }) {
+  const confirm = useConfirm();
   const utils = trpc.useUtils();
   const { data: definitions } = trpc.customField.listDefinitions.useQuery({ cardTypeId: cardType.id });
   const numberFields = (definitions ?? []).filter((d) => d.fieldType === "NUMBER");
@@ -293,8 +295,8 @@ function CardTypeFields({ organizationId, cardType }: { organizationId: string; 
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  if (confirm(`Delete "${def.name}"? Any values saved on cards will be lost.`)) {
+                onClick={async () => {
+                  if (await confirm({ title: `Delete "${def.name}"?`, description: "Any values saved on cards will be lost." })) {
                     deleteDefinition.mutate({ fieldDefinitionId: def.id });
                   }
                 }}

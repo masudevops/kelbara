@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { trpc } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 export function DeleteBoardButton({
   boardId,
@@ -15,6 +16,7 @@ export function DeleteBoardButton({
   boardName: string;
   orgSlug: string;
 }) {
+  const confirm = useConfirm();
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
 
@@ -33,8 +35,8 @@ export function DeleteBoardButton({
       <Button
         variant="danger"
         disabled={archiveBoard.isPending}
-        onClick={() => {
-          if (confirm(`Delete "${boardName}"? This can't be undone.`)) {
+        onClick={async () => {
+          if (await confirm({ title: `Delete "${boardName}"?`, description: "This can't be undone." })) {
             archiveBoard.mutate({ boardId });
           }
         }}
