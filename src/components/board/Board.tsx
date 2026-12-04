@@ -145,6 +145,7 @@ export function Board({
           if (filters.assigneeId && !card.assignees.some((a) => a.user?.id === filters.assigneeId)) return false;
           if (filters.cardTypeId && card.cardType?.id !== filters.cardTypeId) return false;
           if (filters.priority && card.priority !== filters.priority) return false;
+          if (filters.labelId && !card.labels.some(({ label }) => label.id === filters.labelId)) return false;
           if (filters.blockedOnly && !card.isBlocked) return false;
           return true;
         }),
@@ -458,7 +459,7 @@ export function Board({
     <>
       {/* Desktop/tablet: filters + group-by inline, same as always. */}
       <div className="mb-3 hidden flex-wrap items-start justify-between gap-2 sm:flex">
-        <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} />
+        <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} />
         <div className="flex shrink-0 items-center gap-3">
         <button
           type="button"
@@ -521,7 +522,7 @@ export function Board({
               </button>
             </div>
             <div className="flex flex-col items-start gap-3">
-              <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} />
+              <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} />
               <label className="flex w-full items-center justify-between gap-1.5 border-t border-line pt-3 text-sm text-ink">
                 Compact cards
                 <input

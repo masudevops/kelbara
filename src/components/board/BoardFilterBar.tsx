@@ -3,12 +3,13 @@
 import { SlidersHorizontal } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { CardTypeOption, MemberOption } from "./types";
+import type { CardTypeOption, LabelOption, MemberOption } from "./types";
 
 export type BoardFilters = {
   assigneeId: string;
   cardTypeId: string;
   priority: string;
+  labelId: string;
   blockedOnly: boolean;
 };
 
@@ -16,11 +17,12 @@ export const EMPTY_BOARD_FILTERS: BoardFilters = {
   assigneeId: "",
   cardTypeId: "",
   priority: "",
+  labelId: "",
   blockedOnly: false,
 };
 
 export function hasActiveFilters(filters: BoardFilters): boolean {
-  return !!filters.assigneeId || !!filters.cardTypeId || !!filters.priority || filters.blockedOnly;
+  return !!filters.assigneeId || !!filters.cardTypeId || !!filters.priority || !!filters.labelId || filters.blockedOnly;
 }
 
 export function BoardFilterBar({
@@ -28,11 +30,13 @@ export function BoardFilterBar({
   onChange,
   members,
   cardTypes,
+  labels = [],
 }: {
   filters: BoardFilters;
   onChange: (filters: BoardFilters) => void;
   members: MemberOption[];
   cardTypes: CardTypeOption[];
+  labels?: LabelOption[];
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -75,6 +79,22 @@ export function BoardFilterBar({
         <option value="MEDIUM">Medium</option>
         <option value="LOW">Low</option>
       </Select>
+
+      {labels.length > 0 && (
+        <Select
+          value={filters.labelId}
+          onChange={(e) => onChange({ ...filters, labelId: e.target.value })}
+          className="w-auto"
+          aria-label="Filter by label"
+        >
+          <option value="">All labels</option>
+          {labels.map((l) => (
+            <option key={l.id} value={l.id}>
+              {l.name}
+            </option>
+          ))}
+        </Select>
+      )}
 
       <label className="flex items-center gap-1.5 text-sm text-ink">
         <Checkbox
