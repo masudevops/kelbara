@@ -45,7 +45,7 @@ import {
   pendingMigrations,
   requireRecentVerifiedBackup,
 } from "./lib/prod-safety";
-import { ensureQaAccount } from "./lib/qa";
+import { provisionQa } from "./lib/qa";
 
 const BACKFILLS = ["card-type-board", "workflow-templates", "card-assignees"];
 
@@ -303,19 +303,20 @@ async function prod(op: string | undefined, rest: string[]) {
       return;
     }
     case "qa-account": {
-      // Synthetic QA login for post-deploy smoke tests (its own workspace,
-      // created by the smoke test on first sign-in). No customer data.
+      // Synthetic QA logins + their own isolated workspace (scripts/lib/qa.ts).
+      // The secret key is used only here. No customer data is touched.
       const { env, projectRef } = loadProductionEnv();
       if (!env.NEXT_PUBLIC_SUPABASE_URL || !env.SUPABASE_SECRET_KEY) {
         throw new EnvGuardError("NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY are needed in .env.local.");
       }
-      await confirmProductionOperation(projectRef, "create or confirm the QA smoke-test account", "qa-account");
-      const result = await ensureQaAccount({
+      await confirmProductionOperation(projectRef, "provision the QA accounts and QA workspace", "qa-account");
+      await provisionQa({
         supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL,
         secretKey: env.SUPABASE_SECRET_KEY,
+        directUrl: env.DIRECT_URL!,
         baseUrl: "https://kelbara.com",
       });
-      logOperation({ op: "qa-account", projectRef, created: result.created });
+      logOperation({ op: "qa-account", projectRef });
       return;
     }
     case "rls": {

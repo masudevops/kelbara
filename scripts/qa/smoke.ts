@@ -7,7 +7,7 @@
 /// clone's shared state (scripts/lib/qa.ts) and never printed.
 import os from "node:os";
 import path from "node:path";
-import { chromium, type Page } from "playwright";
+import { chromium, type Browser, type Page } from "playwright";
 import { readQaCredentials, QA_WORKSPACE, type QaTarget } from "../lib/qa";
 
 const target = (process.argv[2] ?? "local") as QaTarget;
@@ -40,6 +40,47 @@ function watch(page: Page) {
   });
 }
 
+/// Signs in with normal credentials (never privileged keys) and returns the
+/// workspace slug after checking it is exactly the QA workspace.
+async function signIn(page: Page, who: "admin" | "member", login: { email: string; password: string }) {
+  let slug = "";
+  await check(`${who}: sign in`, async () => {
+    await page.goto(`${base}/login`);
+    await page.fill('input[type="email"]', login.email);
+    await page.fill('input[type="password"]', login.password);
+    await page.click('button[type="submit"]');
+    await page.waitForURL(/\/w\/[^/]+/, { timeout: 30000 });
+  });
+  await check(`${who}: workspace guard`, async () => {
+    slug = new URL(page.url()).pathname.split("/")[2];
+    const name = (await page.locator(`a[href="/w/${slug}"]`).first().innerText()).split("\n").map((s) => s.trim());
+    if (!name.includes(creds.workspaceName)) {
+      throw new Error(`signed into "${name.join(" ")}", not "${creds.workspaceName}". Stopping before any change.`);
+    }
+    return creds.workspaceName;
+  });
+  return slug;
+}
+
+async function memberChecks(browser: Browser) {
+  if (!creds.member) return;
+  const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+  watch(page);
+  const slug = await signIn(page, "member", creds.member);
+  await check("member: dashboard and board", async () => {
+    await page.getByRole("heading", { name: "Dashboard" }).waitFor({ timeout: 30000 });
+    await page.goto(`${base}/w/${slug}/boards`);
+    await page.getByRole("link", { name: /^QA Smoke/ }).first().click();
+    await page.getByRole("navigation", { name: "Board views" }).waitFor({ timeout: 30000 });
+  });
+  await check("member: admin-only controls hidden", async () => {
+    await page.goto(`${page.url().split("?")[0]}/settings`);
+    await page.locator("#archived h2").waitFor({ timeout: 30000 });
+    if (await page.getByRole("button", { name: "Delete board" }).count()) throw new Error("member sees Delete board");
+  });
+  await page.close();
+}
+
 async function main() {
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
@@ -51,9 +92,9 @@ async function main() {
       if (!res?.ok()) throw new Error(`login page returned ${res?.status()}`);
     });
 
-    await check("sign in", async () => {
-      await page.fill('input[type="email"]', creds.email);
-      await page.fill('input[type="password"]', creds.password);
+    await check("sign in (first run may create the workspace)", async () => {
+      await page.fill('input[type="email"]', creds.admin.email);
+      await page.fill('input[type="password"]', creds.admin.password);
       await page.click('button[type="submit"]');
       // Sign-in passes through /onboarding, which forwards members to their
       // workspace; only a user without one stays on the form.
@@ -69,11 +110,11 @@ async function main() {
       }
     });
 
-    await check("workspace guard", async () => {
+    await check("admin: workspace guard", async () => {
       slug = new URL(page.url()).pathname.split("/")[2];
       const name = (await page.locator(`a[href="/w/${slug}"]`).first().innerText()).split("\n").map((s) => s.trim());
       if (!name.includes(creds.workspaceName)) {
-        throw new Error(`signed into "${name.join(" ")}", not "${creds.workspaceName}". Stopping.`);
+        throw new Error(`signed into "${name.join(" ")}", not "${creds.workspaceName}". Stopping before any change.`);
       }
       return creds.workspaceName;
     });
@@ -88,7 +129,8 @@ async function main() {
     await check("QA board", async () => {
       await page.goto(`${base}/w/${slug}/boards`);
       const link = page.getByRole("link", { name: new RegExp(`^${BOARD}`) }).first();
-      if (await link.count()) {
+      const existed = (await link.count()) > 0;
+      if (existed) {
         await link.click();
       } else {
         await page.goto(`${base}/w/${slug}/boards/new`);
@@ -99,7 +141,7 @@ async function main() {
       await page.waitForURL(/\/boards\/(?!new$)[^/?]+$/, { timeout: 30000 });
       await page.getByRole("navigation", { name: "Board views" }).waitFor();
       boardUrl = page.url().split("?")[0];
-      return (await link.count()) ? "existing" : "created";
+      return existed ? "existing" : "created";
     });
 
     const title = `QA smoke ${new Date().toISOString()}`;
@@ -154,6 +196,8 @@ async function main() {
       await page.getByRole("alertdialog").getByRole("button", { name: "Delete permanently" }).click();
       await page.getByText(/permanently deleted/).waitFor({ timeout: 15000 });
     });
+
+    await memberChecks(browser);
 
     await check("no client errors", async () => {
       if (errors.length > 0) throw new Error(errors.slice(0, 3).join(" | "));
