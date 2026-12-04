@@ -28,18 +28,29 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { Client } from "pg";
 import { parse } from "dotenv";
-import { assertLocalTargets, LOCAL_APP_USER_PASSWORD_ENV } from "../../scripts/lib/env-profile";
+import {
+  assertLocalTargets,
+  LOCAL_APP_USER_PASSWORD_ENV,
+} from "../../scripts/lib/env-profile";
 
 const REPO_ROOT = path.join(__dirname, "..", "..");
-const ALLOWED_ENV_FILES = [".env.local", ".env.development.local", ".env.test.local"];
+const ALLOWED_ENV_FILES = [
+  ".env.local",
+  ".env.development.local",
+  ".env.test.local",
+];
 
 function resolveEnvPath(): string {
   const selected = process.env.RLS_ENV_FILE;
   if (!selected) {
-    throw new Error(`RLS_ENV_FILE is not set. Choose one of: ${ALLOWED_ENV_FILES.join(", ")}.`);
+    throw new Error(
+      `RLS_ENV_FILE is not set. Choose one of: ${ALLOWED_ENV_FILES.join(", ")}.`,
+    );
   }
   if (!ALLOWED_ENV_FILES.includes(selected)) {
-    throw new Error(`RLS_ENV_FILE must be one of: ${ALLOWED_ENV_FILES.join(", ")}.`);
+    throw new Error(
+      `RLS_ENV_FILE must be one of: ${ALLOWED_ENV_FILES.join(", ")}.`,
+    );
   }
   const envPath = path.join(REPO_ROOT, selected);
   if (!fs.existsSync(envPath)) {
@@ -87,23 +98,32 @@ async function main() {
   // this script may rewrite must describe the same database.
   // dotenv's parser (not readEnvVar) so quoting style in the file doesn't matter.
   if (parse(envContent).DIRECT_URL !== directUrl) {
-    throw new Error(`DIRECT_URL in the environment doesn't match ${envFileName}. Refusing.`);
+    throw new Error(
+      `DIRECT_URL in the environment doesn't match ${envFileName}. Refusing.`,
+    );
   }
   const currentDatabaseUrl = readEnvVar(envContent, "DATABASE_URL");
-  if (!currentDatabaseUrl) throw new Error(`DATABASE_URL not found in ${envFileName}`);
+  if (!currentDatabaseUrl)
+    throw new Error(`DATABASE_URL not found in ${envFileName}`);
 
   const sharedLocalPassword = process.env[LOCAL_APP_USER_PASSWORD_ENV];
   if (sharedLocalPassword) {
     if (!LOCAL_ENV_FILES.includes(envFileName)) {
-      throw new Error(`${LOCAL_APP_USER_PASSWORD_ENV} is only valid with a local env file. Refusing.`);
+      throw new Error(
+        `${LOCAL_APP_USER_PASSWORD_ENV} is only valid with a local env file. Refusing.`,
+      );
     }
     if (!["development", "test"].includes(process.env.KELBARA_ENV ?? "")) {
-      throw new Error(`${LOCAL_APP_USER_PASSWORD_ENV} requires KELBARA_ENV=development or test. Refusing.`);
+      throw new Error(
+        `${LOCAL_APP_USER_PASSWORD_ENV} requires KELBARA_ENV=development or test. Refusing.`,
+      );
     }
     // Throws (without echoing values) unless every URL is the Kelbara local stack.
     assertLocalTargets(parse(envContent));
     if (!/^[A-Za-z0-9_-]{24,}$/.test(sharedLocalPassword)) {
-      throw new Error(`${LOCAL_APP_USER_PASSWORD_ENV} has an unexpected format. Refusing.`);
+      throw new Error(
+        `${LOCAL_APP_USER_PASSWORD_ENV} has an unexpected format. Refusing.`,
+      );
     }
   }
 
@@ -122,24 +142,35 @@ async function main() {
   await admin.connect();
 
   try {
-    const { rows } = await admin.query("select 1 from pg_roles where rolname = 'app_user'");
+    const { rows } = await admin.query(
+      "select 1 from pg_roles where rolname = 'app_user'",
+    );
     const roleExists = rows.length > 0;
 
     let needsNewPassword = !roleExists;
     if (sharedLocalPassword) {
       // Local: converge on the shared password. No-op when it already works.
       const sharedUrl = `postgresql://app_user:${sharedLocalPassword}@${poolerHost}:${poolerPort}/postgres`;
-      needsNewPassword = !roleExists || !(await canConnect(sharedUrl)) || currentDatabaseUrl !== sharedUrl;
+      needsNewPassword =
+        !roleExists ||
+        !(await canConnect(sharedUrl)) ||
+        currentDatabaseUrl !== sharedUrl;
       if (roleExists && !needsNewPassword) {
-        console.log("app_user already uses the shared local password — nothing to change.");
+        console.log(
+          "app_user already uses the shared local password — nothing to change.",
+        );
       }
     } else if (roleExists && currentlyPointsAtAppUser) {
       const stillWorks = await canConnect(currentDatabaseUrl);
       if (!stillWorks) {
-        console.log("app_user role exists but the current DATABASE_URL no longer connects — rotating.");
+        console.log(
+          "app_user role exists but the current DATABASE_URL no longer connects — rotating.",
+        );
         needsNewPassword = true;
       } else {
-        console.log("app_user role exists and DATABASE_URL already works — leaving its password alone.");
+        console.log(
+          "app_user role exists and DATABASE_URL already works — leaving its password alone.",
+        );
       }
     } else if (roleExists) {
       // Role exists but DATABASE_URL isn't pointed at it yet (still the
@@ -152,9 +183,12 @@ async function main() {
     let appUserPassword: string | null = null;
 
     if (needsNewPassword) {
-      appUserPassword = sharedLocalPassword ?? crypto.randomBytes(24).toString("base64url");
+      appUserPassword =
+        sharedLocalPassword ?? crypto.randomBytes(24).toString("base64url");
       if (!roleExists) {
-        await admin.query(`create role app_user with login password '${appUserPassword}'`);
+        await admin.query(
+          `create role app_user with login password '${appUserPassword}'`,
+        );
         await admin.query("grant usage on schema public to app_user");
         await admin.query(
           "grant select, insert, update, delete on all tables in schema public to app_user",
@@ -164,36 +198,53 @@ async function main() {
         );
         console.log("Created app_user role and granted table privileges.");
       } else {
-        await admin.query(`alter role app_user with password '${appUserPassword}'`);
+        await admin.query(
+          `alter role app_user with password '${appUserPassword}'`,
+        );
         console.log("Rotated app_user's password.");
       }
     }
 
-    for (const file of [
-      "001_helper_functions.sql",
-      "002_policies.sql",
-      "003_realtime.sql",
-      "004_storage.sql",
-      "005_invite_lookup.sql",
-      "006_epics_notifications_automations.sql",
-      "007_workflow_templates.sql",
-      "008_card_assignees.sql",
-      "009_custom_fields.sql",
-      "010_invite_lookup_by_email.sql",
-      "011_due_reminders.sql",
-      "012_automation_runs.sql",
-    ]) {
-      const sql = fs.readFileSync(path.join(RLS_DIR, file), "utf8");
-      await admin.query(sql);
-      console.log(`Applied ${file}`);
-    }
+    // One transaction for every policy file: older files (002, 006, 008,
+    // 009) recreate workspace-wide policies that 013 later narrows, so a
+    // partial run must never be left in place (board-level access, S3/M8).
+    await admin.query("begin");
+    try {
+      for (const file of [
+        "001_helper_functions.sql",
+        "002_policies.sql",
+        "003_realtime.sql",
+        "004_storage.sql",
+        "005_invite_lookup.sql",
+        "006_epics_notifications_automations.sql",
+        "007_workflow_templates.sql",
+        "008_card_assignees.sql",
+        "009_custom_fields.sql",
+        "010_invite_lookup_by_email.sql",
+        // 013 before 011/012: they call app.board_readable_by().
+        "013_board_access.sql",
+        "011_due_reminders.sql",
+        "012_automation_runs.sql",
+        "014_storage_board_access.sql",
+      ]) {
+        const sql = fs.readFileSync(path.join(RLS_DIR, file), "utf8");
+        await admin.query(sql);
+        console.log(`Applied ${file}`);
+      }
 
-    // Must run after 001 (which creates the app schema). EXECUTE on a
-    // function isn't enough on its own — Postgres also requires USAGE on
-    // the schema the function lives in, granted separately. Idempotent,
-    // so safe to re-run unconditionally.
-    await admin.query("grant usage on schema app to app_user");
-    console.log("Granted USAGE on schema app to app_user.");
+      // Must run after 001 (which creates the app schema). EXECUTE on a
+      // function isn't enough on its own — Postgres also requires USAGE on
+      // the schema the function lives in, granted separately. Idempotent,
+      // so safe to re-run unconditionally.
+      await admin.query("grant usage on schema app to app_user");
+      await admin.query("commit");
+      console.log(
+        "Granted USAGE on schema app to app_user (all policy files committed together).",
+      );
+    } catch (err) {
+      await admin.query("rollback").catch(() => {});
+      throw err;
+    }
 
     if (!appUserPassword) {
       return; // DATABASE_URL already correct and working — nothing more to do.

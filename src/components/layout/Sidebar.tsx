@@ -8,6 +8,7 @@ import {
   ChevronsRight,
   Kanban,
   LayoutDashboard,
+  Lock,
   Menu,
   Plus,
   Settings,
@@ -215,7 +216,7 @@ function BoardShortcuts({
     .filter((b) => !!b)
     .slice(0, RECENT_LIMIT);
 
-  const item = (board: { id: string; name: string }, isPinned: boolean) => {
+  const item = (board: { id: string; name: string; visibility?: string }, isPinned: boolean) => {
     const active = currentBoardId === board.id;
     return (
       <li key={board.id} className="group/item relative">
@@ -232,6 +233,7 @@ function BoardShortcuts({
           <span className="min-w-0 flex-1 truncate" title={board.name}>
             {board.name}
           </span>
+          {board.visibility === "RESTRICTED" && <Lock className="h-3 w-3 shrink-0 opacity-70" aria-label="Restricted" />}
         </Link>
         <button
           type="button"

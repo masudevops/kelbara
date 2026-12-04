@@ -2,6 +2,7 @@ import { router, publicProcedure } from "../trpc";
 import { userRouter } from "./user";
 import { organizationRouter } from "./organization";
 import { boardRouter } from "./board";
+import { boardAccessRouter } from "./boardAccess";
 import { columnRouter } from "./column";
 import { cardTypeRouter } from "./cardType";
 import { customFieldRouter } from "./customField";
@@ -27,6 +28,7 @@ export const appRouter = router({
   user: userRouter,
   organization: organizationRouter,
   board: boardRouter,
+  boardAccess: boardAccessRouter,
   column: columnRouter,
   cardType: cardTypeRouter,
   customField: customFieldRouter,

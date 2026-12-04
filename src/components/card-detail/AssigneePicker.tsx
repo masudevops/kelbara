@@ -19,12 +19,14 @@ export function AssigneePicker({
   value,
   onChange,
   disabled,
+  placeholder = "Search people and contacts…",
 }: {
   members: MemberOption[];
   contacts: ContactOption[];
   value: AssigneeRef[];
   onChange: (next: AssigneeRef[]) => void;
   disabled?: boolean;
+  placeholder?: string;
 }) {
   const listId = useId();
   const [query, setQuery] = useState("");
@@ -105,7 +107,7 @@ export function AssigneePicker({
             aria-autocomplete="list"
             aria-label="Add assignee"
             value={query}
-            placeholder={selected.length === 0 ? "Search people and contacts…" : "Add…"}
+            placeholder={selected.length === 0 ? placeholder : "Add…"}
             onChange={(e) => {
               setQuery(e.target.value);
               setOpen(true);

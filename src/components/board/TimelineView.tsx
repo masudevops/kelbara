@@ -29,7 +29,10 @@ export function TimelineView({
   members,
   labels,
   contacts,
+  canEdit = true,
 }: {
+  /// False for board viewers (read-only card panel).
+  canEdit?: boolean;
   boardId: string;
   cardTypes: CardTypeOption[];
   members: MemberOption[];
@@ -153,6 +156,7 @@ export function TimelineView({
 
       {openCardId && (
         <CardDetailPanel
+          canEdit={canEdit}
           cardId={openCardId}
           cardTypes={cardTypes}
           members={members}

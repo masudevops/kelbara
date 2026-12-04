@@ -19,7 +19,7 @@ export const attachmentRouter = router({
   ),
 
   create: protectedProcedure.input(createAttachmentSchema).mutation(async ({ ctx, input }) => {
-    const card = await loadWritableCard(ctx.db, input.cardId);
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
     if (!isAttachmentPathFor(input.storagePath, card.organizationId, card.id)) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "That file doesn't belong to this card." });
     }
@@ -30,6 +30,7 @@ export const attachmentRouter = router({
     return ctx.db.attachment.create({
       data: {
         organizationId: card.organizationId,
+        boardId: card.boardId,
         cardId: input.cardId,
         uploadedById: ctx.userId,
         fileName: input.fileName,
@@ -47,7 +48,7 @@ export const attachmentRouter = router({
     if (!attachment) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
-    const card = await loadWritableCard(ctx.db, attachment.cardId);
+    const card = await loadWritableCard(ctx.db, attachment.cardId, ctx.userId);
 
     // Uses the caller's own session (cookie-based), so this respects the
     // exact same storage.objects RLS policy as the upload — not a

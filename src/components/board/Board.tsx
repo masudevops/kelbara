@@ -44,6 +44,7 @@ import type { BoardColumn, CardTypeOption, MemberOption, LabelOption, ContactOpt
 export function Board({
   boardId,
   organizationId,
+  canEdit = true,
   initialColumns,
   cardTypes,
   members,
@@ -52,6 +53,8 @@ export function Board({
 }: {
   boardId: string;
   organizationId: string;
+  /// False for viewers: no drag-and-drop, adding or quick actions.
+  canEdit?: boolean;
   initialColumns: BoardColumn[];
   cardTypes: CardTypeOption[];
   members: MemberOption[];
@@ -111,10 +114,10 @@ export function Board({
   const [densityRaw, setDensityRaw] = usePref(me ? prefKey(me.id, "org", organizationId, "density") : null);
   const density: Density = densityRaw === "compact" ? "compact" : "comfortable";
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
-  );
+  const pointer = useSensor(PointerSensor, { activationConstraint: { distance: 5 } });
+  const keyboard = useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates });
+  // Viewers can't drag: no sensors at all.
+  const sensors = useSensors(...(canEdit ? [pointer, keyboard] : []));
 
   const activeCard = activeCardId
     ? columns.flatMap((c) => c.cards).find((c) => c.id === activeCardId)
@@ -569,7 +572,8 @@ export function Board({
               collapsed={collapsed.includes(column.id)}
               onToggleCollapse={me ? () => toggleCollapsed(column.id) : undefined}
               density={density}
-              quickActions={quickActions}
+              quickActions={canEdit ? quickActions : undefined}
+              canAdd={canEdit}
               filtered={hasActiveFilters(filters)}
             />
           ))}
@@ -600,6 +604,7 @@ export function Board({
           onClose={() => setOpenCardId(null)}
           onChanged={refreshBoard}
           onOpenCard={setOpenCardId}
+          canEdit={canEdit}
         />
       )}
     </>

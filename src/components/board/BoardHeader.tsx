@@ -10,6 +10,7 @@ import {
   GanttChartSquare,
   Kanban,
   ListTodo,
+  Lock,
   Plus,
   Settings2,
   Shapes,
@@ -34,6 +35,7 @@ const VIEWS: { key: Exclude<BoardView, "settings">; label: string; path: string;
 ];
 
 const SETTINGS_SECTIONS = [
+  { anchor: "access", label: "Access", icon: Lock },
   { anchor: "columns", label: "Columns", icon: Columns3 },
   { anchor: "card-types", label: "Card types", icon: Shapes },
   { anchor: "custom-fields", label: "Custom fields", icon: SlidersHorizontal },
@@ -107,7 +109,11 @@ export function BoardHeader({
   actions,
 }: {
   orgSlug: string;
-  board: NewTaskBoard & { description?: string | null };
+  board: NewTaskBoard & {
+    description?: string | null;
+    visibility?: "WORKSPACE" | "RESTRICTED";
+    access?: { canEdit: boolean };
+  };
   view: BoardView;
   actions?: ReactNode;
 }) {
@@ -123,16 +129,29 @@ export function BoardHeader({
             <h1 className="truncate text-xl font-semibold text-ink" title={board.name}>
               {board.name}
             </h1>
+            {board.visibility === "RESTRICTED" && (
+              <span
+                className="flex shrink-0 items-center gap-1 rounded bg-subtle px-1.5 py-0.5 text-xs font-medium text-ink-muted"
+                title="Only board members and workspace admins can see this board"
+              >
+                <Lock className="h-3 w-3" /> Restricted
+              </span>
+            )}
+            {board.access && !board.access.canEdit && (
+              <span className="shrink-0 rounded bg-subtle px-1.5 py-0.5 text-xs font-medium text-ink-muted">View only</span>
+            )}
           </div>
           {board.description && <p className="mt-1 pl-[13px] text-sm text-ink-muted">{board.description}</p>}
         </div>
         <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           {actions}
           <SettingsMenu base={base} active={view === "settings"} />
-          <Button onClick={() => setCreating(true)}>
-            <Plus className="h-4 w-4" />
-            New task
-          </Button>
+          {board.access?.canEdit !== false && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus className="h-4 w-4" />
+              New task
+            </Button>
+          )}
         </div>
       </div>
 

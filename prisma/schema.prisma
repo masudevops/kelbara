@@ -77,6 +77,7 @@ enum AuditAction {
   CARD_APPROVER_SET // sign-off workflow (Epic 16)
   CARD_APPROVED
   CARD_APPROVAL_REVOKED
+  BOARD_ACCESS_CHANGED // board visibility / board members (roadmap S3/M8)
 }
 
 enum NotificationType {
@@ -377,7 +378,7 @@ model CustomFieldDefinition {
   id             String          @id @default(cuid())
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId        String?         @map("board_id")
+  boardId        String          @map("board_id")
   organizationId String          @map("organization_id")
   cardTypeId     String          @map("card_type_id")
   name           String
@@ -417,7 +418,7 @@ model CustomFieldValue {
   id                String   @id @default(cuid())
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId           String?  @map("board_id")
+  boardId           String   @map("board_id")
   organizationId    String   @map("organization_id")
   cardId            String   @map("card_id")
   fieldDefinitionId String   @map("field_definition_id")
@@ -623,7 +624,7 @@ model CardAssignee {
   id             String   @id @default(cuid())
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId        String?  @map("board_id")
+  boardId        String   @map("board_id")
   organizationId String   @map("organization_id")
   cardId         String   @map("card_id")
   userId         String?  @map("user_id")
@@ -644,11 +645,11 @@ model CardAssignee {
 }
 
 model CardLabel {
-  cardId  String  @map("card_id")
+  cardId  String @map("card_id")
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId String? @map("board_id")
-  labelId String  @map("label_id")
+  boardId String @map("board_id")
+  labelId String @map("label_id")
 
   card  Card  @relation(fields: [cardId], references: [id], onDelete: Cascade)
   label Label @relation(fields: [labelId], references: [id], onDelete: Cascade)
@@ -663,7 +664,7 @@ model Comment {
   id             String    @id @default(cuid())
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId        String?   @map("board_id")
+  boardId        String    @map("board_id")
   organizationId String    @map("organization_id")
   cardId         String    @map("card_id")
   authorId       String    @map("author_id")
@@ -686,7 +687,7 @@ model ChecklistItem {
   id             String    @id @default(cuid())
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId        String?   @map("board_id")
+  boardId        String    @map("board_id")
   organizationId String    @map("organization_id")
   cardId         String    @map("card_id")
   text           String
@@ -717,7 +718,7 @@ model Attachment {
   id             String   @id @default(cuid())
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId        String?  @map("board_id")
+  boardId        String   @map("board_id")
   organizationId String   @map("organization_id")
   cardId         String   @map("card_id")
   uploadedById   String   @map("uploaded_by_id")
@@ -844,7 +845,7 @@ model AutomationRun {
   id             String   @id @default(cuid())
   /// Denormalized from the parent card (card type for definitions) by a
   /// DB trigger; drives board-level RLS (roadmap S3/M8). Never set by clients.
-  boardId        String?  @map("board_id")
+  boardId        String   @map("board_id")
   organizationId String   @map("organization_id")
   automationId   String   @map("automation_id")
   cardId         String   @map("card_id")

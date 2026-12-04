@@ -34,6 +34,7 @@
     "db:backup:prod": "tsx scripts/kelbara-db.ts prod backup",
     "db:sql:prod": "tsx scripts/kelbara-db.ts prod sql",
     "db:backfill-sql:prod": "tsx scripts/kelbara-db.ts prod backfill-sql",
+    "qa:account": "tsx scripts/kelbara-db.ts qa-account",
     "qa:account:prod": "tsx scripts/kelbara-db.ts prod qa-account",
     "qa:smoke": "tsx scripts/qa/smoke.ts local",
     "qa:smoke:prod": "tsx scripts/qa/smoke.ts production",

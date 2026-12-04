@@ -29,6 +29,7 @@ export default async function CalendarPage({
       <BoardHeader orgSlug={orgSlug} board={board} view="calendar" />
 
       <CalendarView
+        canEdit={board.access.canEdit}
         boardId={boardId}
         cardTypes={cardTypes}
         members={members}

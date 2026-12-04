@@ -8,7 +8,7 @@
 import os from "node:os";
 import path from "node:path";
 import { chromium, type Browser, type Page } from "playwright";
-import { readQaCredentials, QA_WORKSPACE, type QaTarget } from "../lib/qa";
+import { readQaCredentials, QA_RESTRICTED_BOARD, QA_RESTRICTED_CARD, QA_WORKSPACE, type QaTarget } from "../lib/qa";
 
 const target = (process.argv[2] ?? "local") as QaTarget;
 if (target !== "local" && target !== "production") {
@@ -57,7 +57,7 @@ function watch(page: Page) {
 
 /// Signs in with normal credentials (never privileged keys) and returns the
 /// workspace slug after checking it is exactly the QA workspace.
-async function signIn(page: Page, who: "admin" | "member", login: { email: string; password: string }) {
+async function signIn(page: Page, who: string, login: { email: string; password: string }) {
   let slug = "";
   await check(`${who}: sign in`, async () => {
     await page.goto(`${base}/login`);
@@ -77,7 +77,7 @@ async function signIn(page: Page, who: "admin" | "member", login: { email: strin
   return slug;
 }
 
-async function memberChecks(browser: Browser) {
+async function memberChecks(browser: Browser, adminPage?: Page) {
   if (!creds.member) return;
   const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
   watch(page);
@@ -92,6 +92,68 @@ async function memberChecks(browser: Browser) {
     await page.goto(`${page.url().split("?")[0]}/settings`);
     await page.locator("#archived h2").waitFor({ timeout: 30000 });
     if (await page.getByRole("button", { name: "Delete board" }).count()) throw new Error("member sees Delete board");
+  });
+  if (adminPage && creds.noAccess) await restrictedChecks(browser, adminPage, page, slug);
+  await page.close();
+}
+
+/// Board-level access on the restricted QA board: viewer read-only, role
+/// change, revocation, and a workspace member without a role seeing nothing.
+async function restrictedChecks(browser: Browser, admin: Page, member: Page, slug: string) {
+  let boardUrl = "";
+  await check("restricted: admin sees the board as Restricted", async () => {
+    await admin.goto(`${base}/w/${slug}/boards`);
+    await admin.getByRole("link", { name: new RegExp(`^${QA_RESTRICTED_BOARD}`) }).first().click();
+    await admin.waitForURL(/\/boards\/(?!new$)[^/?]+$/, { timeout: 30000 });
+    boardUrl = admin.url().split("?")[0];
+    await admin.getByText("Restricted", { exact: true }).first().waitFor({ timeout: 30000 });
+  });
+  const access = admin.locator("#access");
+  const setRole = async (role: "Viewer" | "Editor") => {
+    await admin.goto(`${boardUrl}/settings#access`);
+    await access.getByRole("combobox", { name: "Role for QA Member" }).selectOption({ label: role });
+    await admin.waitForTimeout(1200);
+  };
+  await check("restricted: viewer gets a read-only board", async () => {
+    await member.goto(boardUrl);
+    await member.getByText("View only").waitFor({ timeout: 30000 });
+    if (await member.getByRole("button", { name: "New task" }).count()) throw new Error("viewer can create tasks");
+  });
+  await check("restricted: role change to editor takes effect", async () => {
+    await setRole("Editor");
+    await member.goto(boardUrl);
+    await member.getByRole("button", { name: "New task" }).waitFor({ timeout: 30000 });
+    await setRole("Viewer");
+  });
+  await check("restricted: revocation takes effect, then access restored", async () => {
+    await admin.goto(`${boardUrl}/settings#access`);
+    await access.getByRole("button", { name: "Remove QA Member from this board" }).click();
+    await admin.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+    await admin.waitForTimeout(1200);
+    await member.goto(boardUrl);
+    await member.waitForLoadState("networkidle");
+    if ((await member.locator("body").innerText()).includes(QA_RESTRICTED_CARD)) throw new Error("revoked member still sees tasks");
+    await admin.goto(`${boardUrl}/settings#access`);
+    await access.locator("#board-access-role").selectOption("VIEWER");
+    const picker = access.getByRole("combobox", { name: "Add assignee" });
+    await picker.fill("QA Member");
+    await picker.press("Enter");
+    await access.getByRole("combobox", { name: "Role for QA Member" }).waitFor({ timeout: 15000 });
+  });
+  const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
+  watch(page);
+  const noSlug = await signIn(page, "no-access member", creds.noAccess!);
+  await check("restricted: no-access member sees nothing", async () => {
+    await page.goto(`${base}/w/${noSlug}/boards`);
+    await page.getByRole("link", { name: /^QA Smoke/ }).first().waitFor({ timeout: 30000 });
+    if ((await page.locator("main").innerText()).includes(QA_RESTRICTED_BOARD)) throw new Error("board listed");
+    await page.goto(`${base}/w/${noSlug}`);
+    await page.getByText(/Board overview/).waitFor({ timeout: 30000 });
+    if ((await page.locator("main").innerText()).includes(QA_RESTRICTED_BOARD)) throw new Error("board on dashboard");
+    await page.goto(boardUrl);
+    await page.waitForLoadState("networkidle");
+    const text = await page.locator("body").innerText();
+    if (text.includes(QA_RESTRICTED_CARD) || text.includes(QA_RESTRICTED_BOARD)) throw new Error("direct URL leaks");
   });
   await page.close();
 }
@@ -212,7 +274,7 @@ async function main() {
       await page.getByText(/permanently deleted/).waitFor({ timeout: 15000 });
     });
 
-    await memberChecks(browser);
+    await memberChecks(browser, page);
 
     await check("no client errors", async () => {
       if (errors.length > 0) throw new Error(errors.slice(0, 3).join(" | "));

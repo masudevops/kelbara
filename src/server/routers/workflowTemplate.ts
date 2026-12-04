@@ -6,6 +6,7 @@ import {
   deleteWorkflowTemplateSchema,
 } from "@/schemas/workflowTemplate.schema";
 import { saveBoardAsTemplate, deleteWorkflowTemplate } from "../services/workflowTemplate.service";
+import { requireBoardAccess } from "../board-access";
 
 export const workflowTemplateRouter = router({
   list: protectedProcedure.input(listWorkflowTemplatesSchema).query(({ ctx, input }) =>
@@ -23,6 +24,11 @@ export const workflowTemplateRouter = router({
     const board = await ctx.db.board.findUnique({ where: { id: input.boardId } });
     if (!board) {
       throw new TRPCError({ code: "NOT_FOUND" });
+    }
+    // Saving a template copies the board's structure workspace-wide.
+    await requireBoardAccess(ctx.db, board.id, ctx.userId, "configure");
+    if (board.organizationId !== input.organizationId) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "Templates are saved in the board's own workspace." });
     }
 
     return saveBoardAsTemplate(ctx.db, {

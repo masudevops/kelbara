@@ -29,6 +29,7 @@ export default async function TimelinePage({
       <BoardHeader orgSlug={orgSlug} board={board} view="timeline" />
 
       <TimelineView
+        canEdit={board.access.canEdit}
         boardId={boardId}
         cardTypes={cardTypes}
         members={members}

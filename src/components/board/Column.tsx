@@ -21,6 +21,7 @@ export function Column({
   density = "comfortable",
   quickActions,
   filtered = false,
+  canAdd = true,
 }: {
   column: BoardColumn;
   groupBy: GroupBy;
@@ -36,6 +37,7 @@ export function Column({
   quickActions?: CardQuickActionsContext;
   /// Board filters are active, so an empty column may just be filtered out.
   filtered?: boolean;
+  canAdd?: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: column.id });
   const [adding, setAdding] = useState(false);
@@ -196,7 +198,7 @@ export function Column({
 
         {/* A new card can't have been signed off yet, so a gated column
             has no "+ Add card" (the server rejects it too). */}
-        {column.requiresApproval ? null : adding ? (
+        {column.requiresApproval || !canAdd ? null : adding ? (
           <div className="rounded-md border border-line bg-surface p-2">
             <textarea
               autoFocus

@@ -29,6 +29,7 @@ export default async function BacklogPage({
       <BoardHeader orgSlug={orgSlug} board={board} view="backlog" />
 
       <BacklogView
+        canEdit={board.access.canEdit}
         boardId={boardId}
         boardName={board.name}
         columns={board.columns.map((c) => ({ id: c.id, name: c.name }))}

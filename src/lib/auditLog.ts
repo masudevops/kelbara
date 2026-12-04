@@ -46,6 +46,8 @@ export function describeAuditLog(entry: { action: AuditAction; metadata: unknown
       return "changed who signs off on this card";
     case "CARD_APPROVED":
       return "signed off on this card";
+    case "BOARD_ACCESS_CHANGED":
+      return "changed who can access this board";
     case "CARD_APPROVAL_REVOKED":
       return "revoked their sign-off";
     case "CARD_UPDATED": {

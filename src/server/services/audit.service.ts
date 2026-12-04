@@ -9,6 +9,9 @@ export async function writeAuditLog(
     entityType: string;
     entityId: string;
     cardId?: string;
+    /// For rows without a card (board-level events, deleted cards): keeps
+    /// them inside the board's access boundary (validated by a DB trigger).
+    boardId?: string;
     metadata?: Prisma.InputJsonValue;
   },
 ) {
@@ -20,6 +23,7 @@ export async function writeAuditLog(
       entityType: params.entityType,
       entityId: params.entityId,
       cardId: params.cardId,
+      boardId: params.boardId,
       metadata: params.metadata,
     },
   });

@@ -6,8 +6,8 @@ import {
   updateAutomationSchema,
   deleteAutomationSchema,
 } from "@/schemas/automation.schema";
-import { assertAdmin } from "../permissions";
 import { normalizeAutomation, validateAutomationShape } from "@/lib/automation-rules";
+import { canUserReadBoard, requireBoardAccess } from "../board-access";
 
 export const automationRouter = router({
   list: protectedProcedure.input(listAutomationsSchema).query(({ ctx, input }) =>
@@ -24,7 +24,7 @@ export const automationRouter = router({
   ),
 
   create: protectedProcedure.input(createAutomationSchema).mutation(async ({ ctx, input }) => {
-    await assertAdmin(ctx.db, input.organizationId, ctx.userId);
+    await requireBoardAccess(ctx.db, input.boardId, ctx.userId, "manage");
 
     const shapeError = validateAutomationShape(input);
     if (shapeError) {
@@ -58,6 +58,9 @@ export const automationRouter = router({
       if (!membership) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "That person isn't a member of this workspace." });
       }
+      if (!(await canUserReadBoard(ctx.db, fields.actionUserId, input.boardId))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That person doesn't have access to this board." });
+      }
     }
 
     return ctx.db.automation.create({
@@ -75,7 +78,7 @@ export const automationRouter = router({
     if (!automation) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
-    await assertAdmin(ctx.db, automation.organizationId, ctx.userId);
+    await requireBoardAccess(ctx.db, automation.boardId, ctx.userId, "manage");
 
     return ctx.db.automation.update({
       where: { id: input.automationId },
@@ -88,7 +91,7 @@ export const automationRouter = router({
     if (!automation) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
-    await assertAdmin(ctx.db, automation.organizationId, ctx.userId);
+    await requireBoardAccess(ctx.db, automation.boardId, ctx.userId, "manage");
 
     await ctx.db.automation.delete({ where: { id: input.automationId } });
     return { ok: true };

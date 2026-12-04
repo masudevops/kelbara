@@ -7,6 +7,7 @@ import { AutomationsManager } from "@/components/board/AutomationsManager";
 import { SaveAsTemplateButton } from "@/components/board/SaveAsTemplateButton";
 import { DeleteBoardButton } from "@/components/board/DeleteBoardButton";
 import { ArchivedCardsManager } from "@/components/board/ArchivedCardsManager";
+import { BoardAccessManager } from "@/components/board/BoardAccessManager";
 import { BoardHeader } from "@/components/board/BoardHeader";
 
 export default async function BoardSettingsPage({
@@ -38,10 +39,24 @@ export default async function BoardSettingsPage({
         view="settings"
         actions={<SaveAsTemplateButton organizationId={organization.id} boardId={boardId} boardName={board.name} />}
       />
+      <div id="access" className="mb-10 scroll-mt-6">
+        <BoardAccessManager boardId={boardId} members={members} />
+      </div>
+
+      {!board.access.canConfigure && (
+        <p className="mb-6 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-ink-muted">
+          {board.access.canEdit
+            ? "You can work on this board's tasks. Its setup (columns, card types, fields, automations) is managed by board managers."
+            : "You have view-only access to this board."}
+        </p>
+      )}
+
+      {board.access.canConfigure && (
+      <>
       <div id="columns" className="scroll-mt-6">
         <h2 className="mb-1 text-sm font-semibold text-ink">Columns</h2>
         <p className="mb-3 text-sm text-ink-muted">Rename, reorder, add, or delete columns.</p>
-        <ColumnsManager boardId={boardId} initialColumns={board.columns} isAdmin={role === "ADMIN"} />
+        <ColumnsManager boardId={boardId} initialColumns={board.columns} isAdmin={board.access.canManage} />
       </div>
 
       <div id="card-types" className="mt-10 scroll-mt-6">
@@ -60,13 +75,16 @@ export default async function BoardSettingsPage({
         <AutomationsManager
           organizationId={organization.id}
           boardId={boardId}
-          isAdmin={role === "ADMIN"}
+          isAdmin={board.access.canManage}
           initialAutomations={automations}
           columns={board.columns.map((c) => ({ id: c.id, name: c.name }))}
           labels={labels}
           members={members}
         />
       </div>
+
+      </>
+      )}
 
       <div id="archived" className="mt-10 scroll-mt-6">
         <ArchivedCardsManager boardId={boardId} isAdmin={role === "ADMIN"} />

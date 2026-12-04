@@ -13,7 +13,7 @@ const prisma = new PrismaClient({
 async function main() {
   const cards = await prisma.card.findMany({
     where: { OR: [{ assigneeId: { not: null } }, { assigneeContactId: { not: null } }] },
-    select: { id: true, organizationId: true, assigneeId: true, assigneeContactId: true },
+    select: { id: true, organizationId: true, boardId: true, assigneeId: true, assigneeContactId: true },
   });
 
   let created = 0;
@@ -28,7 +28,7 @@ async function main() {
         skipped++;
       } else {
         await prisma.cardAssignee.create({
-          data: { organizationId: card.organizationId, cardId: card.id, userId: card.assigneeId },
+          data: { organizationId: card.organizationId, boardId: card.boardId, cardId: card.id, userId: card.assigneeId },
         });
         created++;
       }
@@ -41,7 +41,7 @@ async function main() {
         skipped++;
       } else {
         await prisma.cardAssignee.create({
-          data: { organizationId: card.organizationId, cardId: card.id, contactId: card.assigneeContactId },
+          data: { organizationId: card.organizationId, boardId: card.boardId, cardId: card.id, contactId: card.assigneeContactId },
         });
         created++;
       }

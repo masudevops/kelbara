@@ -27,7 +27,10 @@ export function BacklogView({
   members,
   labels,
   contacts,
+  canEdit = true,
 }: {
+  /// False for board viewers (read-only card panel).
+  canEdit?: boolean;
   boardId: string;
   boardName: string;
   columns: { id: string; name: string }[];
@@ -253,6 +256,7 @@ export function BacklogView({
 
       {openCardId && (
         <CardDetailPanel
+          canEdit={canEdit}
           cardId={openCardId}
           cardTypes={cardTypes}
           members={members}

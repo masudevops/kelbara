@@ -12,7 +12,7 @@ import {
   reorderColumn,
   deleteColumn,
 } from "../services/column.service";
-import { assertAdmin } from "../permissions";
+import { requireBoardAccess } from "../board-access";
 
 export const columnRouter = router({
   create: protectedProcedure.input(createColumnSchema).mutation(async ({ ctx, input }) => {
@@ -20,6 +20,7 @@ export const columnRouter = router({
     if (!board) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    await requireBoardAccess(ctx.db, board.id, ctx.userId, "configure");
 
     return createColumn(ctx.db, {
       organizationId: board.organizationId,
@@ -36,9 +37,9 @@ export const columnRouter = router({
     }
     // The sign-off gate (Epic 16) is only meaningful if a member can't
     // just switch it off to get a card through.
-    if (input.requiresApproval !== undefined) {
-      await assertAdmin(ctx.db, column.organizationId, ctx.userId);
-    }
+    // Board managers and workspace admins (on WORKSPACE boards that is the
+    // admins, exactly as before board-level access).
+    await requireBoardAccess(ctx.db, column.boardId, ctx.userId, input.requiresApproval !== undefined ? "manage" : "configure");
 
     return updateColumn(ctx.db, {
       organizationId: column.organizationId,
@@ -56,6 +57,7 @@ export const columnRouter = router({
     if (!column) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    await requireBoardAccess(ctx.db, column.boardId, ctx.userId, "configure");
 
     return reorderColumn(ctx.db, {
       organizationId: column.organizationId,
@@ -74,6 +76,7 @@ export const columnRouter = router({
     if (!column) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    await requireBoardAccess(ctx.db, column.boardId, ctx.userId, "configure");
     if (column._count.cards > 0) {
       // Archived cards still live in their column (restore puts them back
       // there), so say so instead of pointing at an empty-looking column.

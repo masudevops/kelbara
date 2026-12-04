@@ -50,7 +50,7 @@ export function AttachmentsSection({
         attachments!.map(async (a) => {
           const { data } = await supabase.storage
             .from("attachments")
-            .createSignedUrl(a.storagePath, 60 * 60); // 1 hour
+            .createSignedUrl(a.storagePath, 10 * 60); // short-lived: access can be revoked (board-level access)
           return [a.id, data?.signedUrl ?? ""] as const;
         }),
       );
