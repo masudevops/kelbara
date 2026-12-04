@@ -83,6 +83,17 @@ enum NotificationType {
 /// later, not a schema rewrite.
 enum AutomationAction {
   NOTIFY_ASSIGNEE
+  MOVE_TO_COLUMN // Epic 17
+  ADD_LABEL
+  ASSIGN_USER
+}
+
+/// Epic 17. COLUMN_ENTERED is the original (and default) trigger.
+/// CARD_OVERDUE is evaluated by the daily cron (app.run_overdue_automations()).
+enum AutomationTrigger {
+  COLUMN_ENTERED
+  CARD_ASSIGNED
+  CARD_OVERDUE
 }
 
 // ------------------------------------------------------------
@@ -112,6 +123,7 @@ model Organization {
   attachments    Attachment[]
   notifications  Notification[]
   automations    Automation[]
+  automationRuns AutomationRun[]
   workflowTemplates WorkflowTemplate[]
   cardAssignees  CardAssignee[]
   customFieldDefinitions CustomFieldDefinition[]
@@ -137,6 +149,7 @@ model User {
   /// current multi-assignee relation.
   assignedCards      Card[]          @relation("CardAssignee")
   cardsToApprove     Card[]          @relation("CardApprover")
+  automationTargets  Automation[]    @relation("AutomationActionUser")
   cardAssignments    CardAssignee[]
   comments           Comment[]
   auditLogs          AuditLog[]      @relation("AuditActor")
@@ -283,7 +296,8 @@ model Column {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   board        Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
   cards        Card[]
-  automations  Automation[]
+  automations  Automation[] @relation("AutomationTriggerColumn")
+  automationTargets Automation[] @relation("AutomationActionColumn")
 
   @@index([organizationId])
   @@index([boardId])
@@ -451,6 +465,7 @@ model Label {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   cardLabels   CardLabel[]
+  automations  Automation[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -532,6 +547,7 @@ model Card {
   notifications  Notification[]
   assignees      CardAssignee[]
   customFieldValues CustomFieldValue[]
+  automationRuns AutomationRun[]
 
   @@index([organizationId])
   @@index([boardId])
@@ -708,29 +724,61 @@ model Notification {
 // AUTOMATIONS
 // ------------------------------------------------------------
 
-/// MVP scope, matching the exact "when moved to Done, notify assignee"
-/// example this was requested for: one trigger shape (a card entering a
-/// specific column) and one action (AutomationAction). No generic
-/// trigger/condition DSL — that's real scope for a feature nobody asked
-/// for yet.
+/// One trigger, one action — deliberately no conditions or chaining
+/// (Epic 17): an automation's own changes never fire other automations.
+/// Which fields are required depends on trigger/action and is validated
+/// in src/server/routers/automation.ts. Every target FK cascades: an
+/// automation pointing at a deleted column/label/user is meaningless.
 model Automation {
-  id              String           @id @default(cuid())
-  organizationId  String           @map("organization_id")
-  boardId         String           @map("board_id")
+  id              String            @id @default(cuid())
+  organizationId  String            @map("organization_id")
+  boardId         String            @map("board_id")
   name            String
-  triggerColumnId String           @map("trigger_column_id")
-  action          AutomationAction @default(NOTIFY_ASSIGNEE)
-  enabled         Boolean          @default(true)
-  createdAt       DateTime         @default(now()) @map("created_at")
+  trigger         AutomationTrigger @default(COLUMN_ENTERED) @map("trigger_type")
+  /// Only for COLUMN_ENTERED.
+  triggerColumnId String?           @map("trigger_column_id")
+  action          AutomationAction  @default(NOTIFY_ASSIGNEE)
+  /// Action targets — exactly one is set, matching `action`.
+  actionColumnId  String?           @map("action_column_id")
+  actionLabelId   String?           @map("action_label_id")
+  actionUserId    String?           @map("action_user_id")
+  enabled         Boolean           @default(true)
+  createdAt       DateTime          @default(now()) @map("created_at")
 
-  organization  Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  board         Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  triggerColumn Column       @relation(fields: [triggerColumnId], references: [id], onDelete: Cascade)
+  organization  Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  board         Board           @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  triggerColumn Column?         @relation("AutomationTriggerColumn", fields: [triggerColumnId], references: [id], onDelete: Cascade)
+  actionColumn  Column?         @relation("AutomationActionColumn", fields: [actionColumnId], references: [id], onDelete: Cascade)
+  actionLabel   Label?          @relation(fields: [actionLabelId], references: [id], onDelete: Cascade)
+  actionUser    User?           @relation("AutomationActionUser", fields: [actionUserId], references: [id], onDelete: Cascade)
+  runs          AutomationRun[]
 
   @@index([organizationId])
   @@index([boardId])
   @@index([triggerColumnId])
   @@map("automations")
+}
+
+/// Records that a CARD_OVERDUE automation already ran on a card for a
+/// given due date, so the daily cron applies it once — and again only
+/// if the due date changes and lapses again. Written only by
+/// app.run_overdue_automations() (prisma/rls/012_automation_runs.sql).
+model AutomationRun {
+  id             String   @id @default(cuid())
+  organizationId String   @map("organization_id")
+  automationId   String   @map("automation_id")
+  cardId         String   @map("card_id")
+  dueDate        DateTime @map("due_date")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  automation   Automation   @relation(fields: [automationId], references: [id], onDelete: Cascade)
+  card         Card         @relation(fields: [cardId], references: [id], onDelete: Cascade)
+
+  @@unique([automationId, cardId, dueDate])
+  @@index([organizationId])
+  @@index([cardId])
+  @@map("automation_runs")
 }
 
 // Future module content models (WikiPage, TimeEntry, Sprint) are NOT

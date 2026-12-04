@@ -22,9 +22,11 @@ export default async function BoardSettingsPage({
     notFound();
   }
 
-  const [cardTypes, automations] = await Promise.all([
+  const [cardTypes, automations, labels, members] = await Promise.all([
     caller.cardType.list({ boardId }),
     caller.automation.list({ boardId }),
+    caller.label.list({ organizationId: organization.id }),
+    caller.membership.list({ organizationId: organization.id }),
   ]);
 
   return (
@@ -57,6 +59,8 @@ export default async function BoardSettingsPage({
           isAdmin={role === "ADMIN"}
           initialAutomations={automations}
           columns={board.columns.map((c) => ({ id: c.id, name: c.name }))}
+          labels={labels}
+          members={members}
         />
       </div>
 

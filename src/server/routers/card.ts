@@ -25,9 +25,9 @@ import {
   setCardApprover,
   setCardApproval,
 } from "../services/card.service";
+import { runEventAutomations } from "../services/automation.service";
 import {
   notifyCardAssigned,
-  notifyAutomationTriggered,
   notifyApprovalRequested,
   notifyCardApproved,
 } from "../services/notification.service";
@@ -138,18 +138,14 @@ export const cardRouter = router({
     });
 
     if (card.columnId !== input.columnId) {
-      const automations = await ctx.db.automation.findMany({
-        where: { boardId: card.boardId, triggerColumnId: input.columnId, enabled: true },
+      await runEventAutomations(ctx.db, {
+        trigger: "COLUMN_ENTERED",
+        organizationId: card.organizationId,
+        boardId: card.boardId,
+        cardId: input.cardId,
+        actorId: ctx.userId,
+        columnId: input.columnId,
       });
-      for (const automation of automations) {
-        if (automation.action === "NOTIFY_ASSIGNEE") {
-          await notifyAutomationTriggered(ctx.db, {
-            cardId: input.cardId,
-            automationName: automation.name,
-            movedById: ctx.userId,
-          });
-        }
-      }
     }
 
     return updated;
@@ -187,6 +183,15 @@ export const cardRouter = router({
 
     for (const userId of addedUserIds) {
       await notifyCardAssigned(ctx.db, { cardId: input.cardId, assigneeId: userId, actorId: ctx.userId });
+    }
+    if (addedUserIds.length > 0) {
+      await runEventAutomations(ctx.db, {
+        trigger: "CARD_ASSIGNED",
+        organizationId: card.organizationId,
+        boardId: card.boardId,
+        cardId: input.cardId,
+        actorId: ctx.userId,
+      });
     }
 
     return { success: true };

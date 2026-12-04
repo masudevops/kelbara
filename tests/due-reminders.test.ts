@@ -15,10 +15,13 @@ import {
 /// The function processes every workspace in the database, and `npm test`
 /// may point at a real one — so every call runs inside BEGIN … ROLLBACK
 /// (its notification inserts never persist) and assertions only look at
-/// this file's own fixture org. Calls run as app_user, the role the cron
-/// route's Prisma connection uses, so the grant itself is under test too.
+/// this file's own fixture org. Calls run on a DATABASE_URL (app_user)
+/// connection — the same role the cron route's Prisma client uses, so the
+/// grant itself is under test too. (`SET ROLE` from the DIRECT_URL
+/// connection isn't an option: on Supabase `postgres` isn't a superuser.)
 describe("due-date reminders", () => {
   const db = new Client({ connectionString: process.env.DIRECT_URL });
+  const appDb = new Client({ connectionString: process.env.DATABASE_URL });
   const orgIds: string[] = [];
   const userIds: string[] = [];
 
@@ -38,19 +41,18 @@ describe("due-date reminders", () => {
 
   type Row = { user_id: string; card_id: string; kind: string; organization_id: string };
 
-  /// Runs `fn` in a transaction as app_user and always rolls back.
+  /// Runs `fn` in an app_user transaction and always rolls back.
   async function inRolledBackTx<T>(fn: () => Promise<T>): Promise<T> {
-    await db.query("begin");
+    await appDb.query("begin");
     try {
-      await db.query("set local role app_user");
       return await fn();
     } finally {
-      await db.query("rollback");
+      await appDb.query("rollback");
     }
   }
 
   async function runReminders(): Promise<Row[]> {
-    const { rows } = await db.query<Row>("select * from app.create_due_reminders()");
+    const { rows } = await appDb.query<Row>("select * from app.create_due_reminders()");
     return rows.filter((r) => r.organization_id === org.id);
   }
 
@@ -64,6 +66,7 @@ describe("due-date reminders", () => {
 
   beforeAll(async () => {
     await db.connect();
+    await appDb.connect();
     org = await createTestOrg(db, "Due Reminders Org");
     orgIds.push(org.id);
 
@@ -87,6 +90,7 @@ describe("due-date reminders", () => {
     await deleteTestOrgs(db, orgIds);
     await deleteTestUsers(db, userIds);
     await db.end();
+    await appDb.end();
   });
 
   it("reminds an assignee about a card due tomorrow, once", async () => {
@@ -98,7 +102,9 @@ describe("due-date reminders", () => {
         expect.objectContaining({ user_id: assigneeId, kind: "DUE_SOON" }),
       ]);
 
-      const { rows } = await db.query(
+      // RLS: a notification is only visible to its recipient.
+      await appDb.query("select set_config('request.jwt.claim.sub', $1, true)", [assigneeId]);
+      const { rows } = await appDb.query(
         "select message from notifications where card_id = $1 and user_id = $2 and type = 'DUE_SOON'",
         [card.id, assigneeId],
       );
@@ -138,18 +144,23 @@ describe("due-date reminders", () => {
 
   it("skips assignees whose membership isn't ACTIVE", async () => {
     const card = await dueCard("Suspended assignee", 1);
-    await inRolledBackTx(async () => {
-      // Still the superuser's transaction until SET ROLE; flip it back
-      // just long enough to suspend the membership (rolled back below).
-      await db.query("reset role");
-      await db.query("update memberships set status = 'SUSPENDED' where organization_id = $1 and user_id = $2", [
+    // Suspended (committed, on the fixture org only) so the separate
+    // app_user connection sees it; restored afterwards for later tests.
+    const setStatus = (status: string) =>
+      db.query("update memberships set status = $1 where organization_id = $2 and user_id = $3", [
+        status,
         org.id,
         assigneeId,
       ]);
-      await db.query("set local role app_user");
-      const ids = (await runReminders()).map((r) => r.card_id);
-      expect(ids).not.toContain(card.id);
-    });
+    await setStatus("SUSPENDED");
+    try {
+      await inRolledBackTx(async () => {
+        const ids = (await runReminders()).map((r) => r.card_id);
+        expect(ids).not.toContain(card.id);
+      });
+    } finally {
+      await setStatus("ACTIVE");
+    }
   });
 
   it("can't be executed by the browser-facing authenticated role", async () => {
