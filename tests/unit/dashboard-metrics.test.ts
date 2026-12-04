@@ -67,14 +67,25 @@ describe("boardProgress", () => {
   });
 });
 
+describe("boardProgress with workflow categories", () => {
+  it("leaves cancelled tasks out of completion", () => {
+    expect(boardProgress({ total: 5, completed: 2, cancelled: 1 }, true)).toEqual({ kind: "percent", percent: 50, allDone: false });
+    expect(boardProgress({ total: 3, completed: 2, cancelled: 1 }, true)).toEqual({ kind: "percent", percent: 100, allDone: true });
+    expect(boardProgress({ total: 2, completed: 0, cancelled: 2 }, true)).toEqual({ kind: "empty" });
+  });
+});
+
 describe("sumCounts", () => {
+  const zero = { cancelled: 0, notStarted: 0, inProgress: 0, inReview: 0 };
   it("adds boards up; blocked and overdue may overlap and are not exclusive", () => {
     const totals = sumCounts([
-      { total: 4, open: 3, completed: 1, blocked: 2, overdue: 2 },
-      { total: 0, open: 0, completed: 0, blocked: 0, overdue: 0 },
-      { total: 2, open: 2, completed: 0, blocked: 1, overdue: 0 },
+      { total: 4, open: 3, completed: 1, blocked: 2, overdue: 2, ...zero, inProgress: 2 },
+      { total: 0, open: 0, completed: 0, blocked: 0, overdue: 0, ...zero },
+      { total: 3, open: 2, completed: 0, blocked: 1, overdue: 0, ...zero, cancelled: 1, notStarted: 1 },
     ]);
-    expect(totals).toEqual({ total: 6, open: 5, completed: 1, blocked: 3, overdue: 2 });
-    expect(totals.open + totals.completed).toBe(totals.total);
+    expect(totals).toEqual({
+      total: 7, open: 5, completed: 1, blocked: 3, overdue: 2, cancelled: 1, notStarted: 1, inProgress: 2, inReview: 0,
+    });
+    expect(totals.open + totals.completed + totals.cancelled).toBe(totals.total);
   });
 });

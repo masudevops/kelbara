@@ -18,7 +18,7 @@ export const boardRouter = router({
       // Columns let the sidebar's quick "New task" offer a starting column.
       include: {
         columns: {
-          select: { id: true, name: true, isDoneColumn: true, requiresApproval: true },
+          select: { id: true, name: true, isDoneColumn: true, category: true, requiresApproval: true },
           orderBy: { position: "asc" },
         },
       },

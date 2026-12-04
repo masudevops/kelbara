@@ -1,3 +1,4 @@
+import type { WorkflowCategory } from "@/lib/workflow";
 import type { Prisma } from "@prisma/client";
 import { generateKeyBetween } from "fractional-indexing";
 import { writeAuditLog } from "./audit.service";
@@ -40,6 +41,7 @@ export async function updateColumn(
     columnId: string;
     name?: string;
     isDoneColumn?: boolean;
+    category?: WorkflowCategory | null;
     isBlockedColumn?: boolean;
     requiresApproval?: boolean;
   },
@@ -49,6 +51,7 @@ export async function updateColumn(
     data: {
       name: params.name,
       isDoneColumn: params.isDoneColumn,
+      category: params.category,
       isBlockedColumn: params.isBlockedColumn,
       requiresApproval: params.requiresApproval,
     },

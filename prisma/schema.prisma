@@ -324,21 +324,34 @@ model BoardMember {
   @@map("board_members")
 }
 
+enum WorkflowCategory {
+  NOT_STARTED
+  IN_PROGRESS
+  IN_REVIEW
+  COMPLETED
+  CANCELLED
+}
+
 model Column {
-  id               String   @id @default(cuid())
-  organizationId   String   @map("organization_id") // denormalized for RLS simplicity
-  boardId          String   @map("board_id")
+  id               String            @id @default(cuid())
+  organizationId   String            @map("organization_id") // denormalized for RLS simplicity
+  boardId          String            @map("board_id")
   name             String
   /// Fractional-index string for column ordering (e.g. "a0", "a1", "a1V").
   position         String
-  isDoneColumn     Boolean  @default(false) @map("is_done_column") // for dashboard "open tasks" counts
+  isDoneColumn     Boolean           @default(false) @map("is_done_column") // for dashboard "open tasks" counts
+  /// Standard workflow category (roadmap 2.3), independent of the column's
+  /// name. Null = not set yet: a done column then counts as COMPLETED and
+  /// any other column as open/uncategorised. isDoneColumn stays the
+  /// "closed" flag (COMPLETED or CANCELLED) and is kept in sync with it.
+  category         WorkflowCategory? @map("category")
   /// Moving a card into a column with this set auto-flags Card.isBlocked
   /// (user can still manually override/clear).
-  isBlockedColumn  Boolean  @default(false) @map("is_blocked_column")
+  isBlockedColumn  Boolean           @default(false) @map("is_blocked_column")
   /// Nullable, unused until inspection/sign-off workflow (Phase 3) ships.
-  requiresApproval Boolean  @default(false) @map("requires_approval")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  requiresApproval Boolean           @default(false) @map("requires_approval")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
 
   organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   board             Board        @relation(fields: [boardId], references: [id], onDelete: Cascade)

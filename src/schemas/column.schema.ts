@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WORKFLOW_CATEGORIES } from "@/lib/workflow";
 
 export const createColumnSchema = z.object({
   boardId: z.string(),
@@ -9,6 +10,8 @@ export const updateColumnSchema = z.object({
   columnId: z.string(),
   name: z.string().trim().min(1, "Name is required").max(60).optional(),
   isDoneColumn: z.boolean().optional(),
+  /// null clears it (open, uncategorised).
+  category: z.enum(WORKFLOW_CATEGORIES).nullable().optional(),
   isBlockedColumn: z.boolean().optional(),
   requiresApproval: z.boolean().optional(),
 });

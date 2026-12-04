@@ -68,6 +68,13 @@ export type BoardCounts = {
   total: number;
   open: number;
   completed: number;
+  /// Closed without being done (workflow category CANCELLED, roadmap 2.3).
+  cancelled: number;
+  /// Open tasks by workflow category; open tasks in uncategorised columns
+  /// are in none of these.
+  notStarted: number;
+  inProgress: number;
+  inReview: number;
   blocked: number;
   overdue: number;
 };
@@ -77,15 +84,19 @@ export type BoardProgress =
   | { kind: "no-done-column" } // nothing can count as completed
   | { kind: "percent"; percent: number; allDone: boolean };
 
-/// Task completion for a board: share of its (non-archived) tasks sitting
-/// in a done column. This is task completion only, not project
-/// completion: a board whose tasks are all done may still have work
-/// nobody has written down yet.
-export function boardProgress(counts: Pick<BoardCounts, "total" | "completed">, hasDoneColumn: boolean): BoardProgress {
-  if (counts.total === 0) return { kind: "empty" };
+/// Task completion for a board: share of its (non-archived) tasks that are
+/// completed, leaving cancelled tasks out of both sides. This is task
+/// completion only, not project completion: a board whose tasks are all
+/// done may still have work nobody has written down yet.
+export function boardProgress(
+  counts: Pick<BoardCounts, "total" | "completed"> & Partial<Pick<BoardCounts, "cancelled">>,
+  hasDoneColumn: boolean,
+): BoardProgress {
+  const relevant = counts.total - (counts.cancelled ?? 0);
+  if (relevant <= 0) return { kind: "empty" };
   if (!hasDoneColumn) return { kind: "no-done-column" };
-  const percent = Math.floor((counts.completed / counts.total) * 100);
-  return { kind: "percent", percent, allDone: counts.completed === counts.total };
+  const percent = Math.floor((counts.completed / relevant) * 100);
+  return { kind: "percent", percent, allDone: counts.completed === relevant };
 }
 
 export function sumCounts(boards: BoardCounts[]): BoardCounts {
@@ -94,9 +105,13 @@ export function sumCounts(boards: BoardCounts[]): BoardCounts {
       total: sum.total + b.total,
       open: sum.open + b.open,
       completed: sum.completed + b.completed,
+      cancelled: sum.cancelled + b.cancelled,
+      notStarted: sum.notStarted + b.notStarted,
+      inProgress: sum.inProgress + b.inProgress,
+      inReview: sum.inReview + b.inReview,
       blocked: sum.blocked + b.blocked,
       overdue: sum.overdue + b.overdue,
     }),
-    { total: 0, open: 0, completed: 0, blocked: 0, overdue: 0 },
+    { total: 0, open: 0, completed: 0, cancelled: 0, notStarted: 0, inProgress: 0, inReview: 0, blocked: 0, overdue: 0 },
   );
 }

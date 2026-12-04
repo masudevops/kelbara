@@ -13,6 +13,7 @@ import {
   deleteColumn,
 } from "../services/column.service";
 import { requireBoardAccess } from "../board-access";
+import { syncCategory } from "@/lib/workflow";
 
 export const columnRouter = router({
   create: protectedProcedure.input(createColumnSchema).mutation(async ({ ctx, input }) => {
@@ -46,7 +47,7 @@ export const columnRouter = router({
       actorId: ctx.userId,
       columnId: input.columnId,
       name: input.name,
-      isDoneColumn: input.isDoneColumn,
+      ...syncCategory(column, { category: input.category, isDoneColumn: input.isDoneColumn }),
       isBlockedColumn: input.isBlockedColumn,
       requiresApproval: input.requiresApproval,
     });

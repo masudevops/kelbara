@@ -12,7 +12,7 @@ function Progress({ board }: { board: DashboardBoard }) {
   if (progress.kind === "no-done-column") {
     return (
       <p className="text-xs text-ink-muted">
-        {board.total} task{board.total === 1 ? "" : "s"} · no Done column, so nothing counts as completed
+        {board.total} task{board.total === 1 ? "" : "s"} · no Completed column, so nothing counts as completed
       </p>
     );
   }
@@ -30,7 +30,8 @@ function Progress({ board }: { board: DashboardBoard }) {
       </div>
       <p className="mt-1 text-xs text-ink-muted">
         <span className="font-medium text-ink">{progress.percent}%</span> of tasks done · {board.completed} of{" "}
-        {board.total}
+        {board.total - board.cancelled}
+        {board.cancelled > 0 && ` (${board.cancelled} cancelled not counted)`}
         {progress.allDone && " (all current tasks are done)"}
       </p>
     </div>
