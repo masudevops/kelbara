@@ -67,6 +67,8 @@ enum NotificationType {
   CARD_ASSIGNED
   COMMENT
   AUTOMATION
+  DUE_SOON // daily cron, src/app/api/cron/due-reminders (Epic 15)
+  OVERDUE
 }
 
 /// Only one action exists today (MVP scope matches the exact "when moved

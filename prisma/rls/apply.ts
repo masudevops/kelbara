@@ -118,6 +118,7 @@ async function main() {
       "008_card_assignees.sql",
       "009_custom_fields.sql",
       "010_invite_lookup_by_email.sql",
+      "011_due_reminders.sql",
     ]) {
       const sql = fs.readFileSync(path.join(RLS_DIR, file), "utf8");
       await admin.query(sql);
