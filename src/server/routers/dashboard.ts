@@ -15,7 +15,10 @@ const ACTIVITY_LIMIT = 12;
 /// the explicit organizationId filter.
 ///
 /// Definitions (task = non-archived card on a non-deleted board):
-/// - open / completed: not in / in a done column (no column names involved)
+/// - open / closed: not in / in a done column (no column names involved)
+/// - completed / cancelled: closed, by workflow category (roadmap 2.3); a
+///   done column nobody has categorised counts as completed
+/// - not started / in progress / in review: open, by workflow category
 /// - blocked: open and flagged blocked
 /// - overdue: open and due before the viewer's today
 /// Blocked and overdue overlap: a task can be both.
@@ -54,18 +57,32 @@ export const dashboardRouter = router({
             id: true,
             name: true,
             columns: {
-              select: { id: true, name: true, isDoneColumn: true, requiresApproval: true },
+              select: { id: true, name: true, isDoneColumn: true, category: true, requiresApproval: true },
               orderBy: { position: "asc" },
             },
           },
           orderBy: { name: "asc" },
         }),
         ctx.db.$queryRaw<
-          { board_id: string; total: bigint; completed: bigint; blocked: bigint; overdue: bigint }[]
+          {
+            board_id: string;
+            total: bigint;
+            closed: bigint;
+            cancelled: bigint;
+            not_started: bigint;
+            in_progress: bigint;
+            in_review: bigint;
+            blocked: bigint;
+            overdue: bigint;
+          }[]
         >(Prisma.sql`
           select c.board_id,
                  count(*) as total,
-                 count(*) filter (where col.is_done_column) as completed,
+                 count(*) filter (where col.is_done_column) as closed,
+                 count(*) filter (where col.is_done_column and col.category = 'CANCELLED') as cancelled,
+                 count(*) filter (where not col.is_done_column and col.category = 'NOT_STARTED') as not_started,
+                 count(*) filter (where not col.is_done_column and col.category = 'IN_PROGRESS') as in_progress,
+                 count(*) filter (where not col.is_done_column and col.category = 'IN_REVIEW') as in_review,
                  count(*) filter (where not col.is_done_column and c.is_blocked) as blocked,
                  count(*) filter (where not col.is_done_column and c.due_date < ${todayStart}) as overdue
             from cards c
@@ -128,11 +145,16 @@ export const dashboardRouter = router({
     const boardRows = boards.map((board) => {
       const row = countsByBoard.get(board.id);
       const total = Number(row?.total ?? 0);
-      const completed = Number(row?.completed ?? 0);
+      const closed = Number(row?.closed ?? 0);
+      const cancelled = Number(row?.cancelled ?? 0);
       const boardCounts: BoardCounts = {
         total,
-        completed,
-        open: total - completed,
+        completed: closed - cancelled,
+        cancelled,
+        open: total - closed,
+        notStarted: Number(row?.not_started ?? 0),
+        inProgress: Number(row?.in_progress ?? 0),
+        inReview: Number(row?.in_review ?? 0),
         blocked: Number(row?.blocked ?? 0),
         overdue: Number(row?.overdue ?? 0),
       };
@@ -140,7 +162,7 @@ export const dashboardRouter = router({
         id: board.id,
         name: board.name,
         columns: board.columns,
-        hasDoneColumn: board.columns.some((c) => c.isDoneColumn),
+        hasDoneColumn: board.columns.some((c) => c.isDoneColumn && c.category !== "CANCELLED"),
         ...boardCounts,
       };
     });

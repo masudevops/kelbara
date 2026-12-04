@@ -128,11 +128,19 @@ export function Column({
               sign-off
             </span>
           )}
-          {column.isDoneColumn && (
+          {column.category === "CANCELLED" ? (
+            <span className="shrink-0 rounded bg-line px-1.5 py-0.5 text-[11px] font-medium text-ink-muted">
+              cancelled
+            </span>
+          ) : column.isDoneColumn ? (
             <span className="shrink-0 rounded bg-[#0F7A5C]/10 px-1.5 py-0.5 text-[11px] font-medium text-success dark:bg-[#3FBF95]/22">
               done
             </span>
-          )}
+          ) : column.category === "IN_REVIEW" ? (
+            <span className="shrink-0 rounded bg-[#1D5C8A]/10 px-1.5 py-0.5 text-[11px] font-medium text-accent dark:bg-[#5B9BD5]/22">
+              review
+            </span>
+          ) : null}
           {onToggleCollapse && (
             <button
               type="button"

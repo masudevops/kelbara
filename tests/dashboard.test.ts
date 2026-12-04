@@ -99,7 +99,7 @@ describe("dashboard overview", () => {
     const data = await overview();
     // main: 8 live cards (2 done; the archived one doesn't count); no-done board: 1.
     // "done-and-overdue" is past due but completed, so it isn't overdue.
-    expect(data.totals).toEqual({ total: 9, open: 7, completed: 2, blocked: 1, overdue: 1 });
+    expect(data.totals).toMatchObject({ total: 9, open: 7, completed: 2, cancelled: 0, blocked: 1, overdue: 1 });
 
     const main = data.boards.find((b) => b.id === mainBoardId)!;
     expect(main).toMatchObject({ total: 8, completed: 2, open: 6, blocked: 1, overdue: 1, hasDoneColumn: true });

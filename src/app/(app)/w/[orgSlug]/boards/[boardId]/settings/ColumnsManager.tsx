@@ -6,6 +6,14 @@ import { trpc } from "@/trpc/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Select } from "@/components/ui/select";
+import {
+  CATEGORY_LABEL,
+  WORKFLOW_CATEGORIES,
+  effectiveCategory,
+  syncCategory,
+  type WorkflowCategory,
+} from "@/lib/workflow";
 import { useToast } from "@/components/ui/toast";
 
 type Column = {
@@ -13,6 +21,7 @@ type Column = {
   name: string;
   position: string;
   isDoneColumn: boolean;
+  category: WorkflowCategory | null;
   isBlockedColumn: boolean;
   requiresApproval: boolean;
 };
@@ -44,9 +53,9 @@ export function ColumnsManager({
   /// sign-off gate).
   function toggleSetting(
     columnId: string,
-    patch: Partial<Pick<Column, "isBlockedColumn" | "isDoneColumn" | "requiresApproval">>,
+    patch: Partial<Pick<Column, "isBlockedColumn" | "category" | "requiresApproval">>,
   ) {
-    setColumns((prev) => prev.map((c) => (c.id === columnId ? { ...c, ...patch } : c)));
+    setColumns((prev) => prev.map((c) => (c.id === columnId ? { ...c, ...patch, ...syncCategory(c, patch) } : c)));
     updateColumn.mutate(
       { columnId, ...patch },
       {
@@ -159,12 +168,28 @@ export function ColumnsManager({
                 />
                 Blocked column
               </label>
-              <label className="flex items-center gap-1.5 text-xs text-ink-muted">
-                <Checkbox
-                  checked={column.isDoneColumn}
-                  onChange={(e) => toggleSetting(column.id, { isDoneColumn: e.target.checked })}
-                />
-                Done column
+              {/* Category drives completion and reporting; the column keeps
+                  its own name. Completed and Cancelled close the task. */}
+              <label
+                className="flex items-center gap-1.5 text-xs text-ink-muted"
+                title="What this column means for progress and reports, whatever it's called"
+              >
+                Category
+                <Select
+                  aria-label={`Category for ${column.name}`}
+                  value={effectiveCategory(column) ?? ""}
+                  onChange={(e) =>
+                    toggleSetting(column.id, { category: (e.target.value || null) as WorkflowCategory | null })
+                  }
+                  className="h-7 w-auto py-0 text-xs"
+                >
+                  <option value="">Not set</option>
+                  {WORKFLOW_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {CATEGORY_LABEL[c]}
+                    </option>
+                  ))}
+                </Select>
               </label>
               {/* Admin-only on the server too (Epic 16) — a member who
                   could switch the gate off could skip the sign-off. */}

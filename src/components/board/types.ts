@@ -1,3 +1,4 @@
+import type { WorkflowCategory } from "@/lib/workflow";
 export type BoardCard = {
   id: string;
   /// Human-readable task ID, e.g. "CON-001" (roadmap 2.2). Never changes.
@@ -37,6 +38,8 @@ export type BoardColumn = {
   id: string;
   name: string;
   isDoneColumn: boolean;
+  /// Workflow category (roadmap 2.3); null = not set.
+  category: WorkflowCategory | null;
   isBlockedColumn: boolean;
   requiresApproval: boolean;
   position: string;

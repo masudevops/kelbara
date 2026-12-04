@@ -116,12 +116,13 @@ describe("board placeholders", () => {
     id: "col1",
     name: "To Do",
     isDoneColumn: false,
+    category: null,
     isBlockedColumn: false,
     requiresApproval: false,
     position: "a0",
     cards: [
       makeTempBoardCard(
-        { id: "col1", name: "", isDoneColumn: false, isBlockedColumn: false, requiresApproval: false, position: "a0", cards: [] },
+        { id: "col1", name: "", isDoneColumn: false, category: null, isBlockedColumn: false, requiresApproval: false, position: "a0", cards: [] },
         "x",
       ),
     ].map((c, i) => ({ ...c, id: `real${i}`, position: [p1, p2][i] })),

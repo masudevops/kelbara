@@ -64,8 +64,18 @@ export function SummaryStrip({ totals }: { totals: Overview["totals"] }) {
           href="#attention-overdue"
         />
       </div>
+      {(totals.notStarted > 0 || totals.inProgress > 0 || totals.inReview > 0) && (
+        <p className="mt-2 text-xs text-ink-muted tabular-nums" aria-label="Open tasks by stage">
+          Open by stage: {totals.notStarted} not started · {totals.inProgress} in progress · {totals.inReview} in review
+          {totals.open - totals.notStarted - totals.inProgress - totals.inReview > 0 &&
+            ` · ${totals.open - totals.notStarted - totals.inProgress - totals.inReview} in columns without a category`}
+        </p>
+      )}
       <p className="mt-2 text-xs text-ink-muted">
-        Open + Completed = Total. Blocked and Overdue are open tasks and can overlap. Archived tasks aren&apos;t counted.
+        {totals.cancelled > 0
+          ? `Open + Completed + Cancelled (${totals.cancelled}) = Total. `
+          : "Open + Completed = Total. "}
+        Blocked and Overdue are open tasks and can overlap. Archived tasks aren&apos;t counted.
       </p>
     </section>
   );
