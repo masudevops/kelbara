@@ -85,9 +85,9 @@ DB-touching step below runs **locally only** until explicitly approved.
 | Order | Track | Branch | Scope | DB impact | Status |
 |---|---|---|---|---|---|
 | 0a | Merge PR #12 | `feat/template-signoff` (+ `fix/template-signoff-schema-only`) → `main` | See F1 / F2 | Prod migration first | ✅ fix pushed, CI + preview green, fully validated locally; ⏸ owner backup + prod migration |
-| 0b | Local dev/test env | `chore/local-supabase` | See L1 | Local only | ✅ committed locally (not pushed) |
-| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None (uses existing `cards.archived_at`) | 🔄 in progress |
-| 2 | PR 1 Dashboard | `feat/phase1-dashboard` | 1.2 | None | ⬜ |
+| 0b | Local dev/test env | `chore/local-supabase` | See L1, L2 | Local only | ✅ committed locally (not pushed) |
+| 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None (uses existing `cards.archived_at`); cron SQL functions changed (`db:rls:prod` needed) | ✅ committed locally |
+| 2 | PR 1 Dashboard | `feat/phase1-dashboard` (stacked on `fix/core-stability`) | 1.2 | None | 🔄 in progress |
 | 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 — **no List tab until 2.1 exists** | None | ⬜ |
 | 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ⬜ |
 | 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | ⬜ |
@@ -196,6 +196,71 @@ either way (no template uses the flag until someone opts in).
 Card detail "Delete" becomes "Archive"; permanent delete lives in the
 Archived list. Children of an archived parent stay live (unchanged
 SetNull semantics on hard delete).
+
+### S1/S2 — Implementation status (`fix/core-stability`, committed locally)
+
+Branch stack (local only, nothing pushed):
+`main` ← `chore/local-supabase` (`58bc54c`) ← `fix/core-stability`
+(`789280c` cards, `10089f5` cron SQL, then this roadmap update) ←
+`feat/phase1-dashboard` (next).
+
+| Item | Status | Notes |
+|---|---|---|
+| Parent loop check, any depth | ✅ | Recursive CTE over the proposed parent's ancestors (depth cap 1000) |
+| Concurrency | ✅ | Per-board `pg_advisory_xact_lock(hashtextextended('card-parent:'+boardId))`. **Only write path** for `parentCardId` is `updateCard` (the seed uses it too). Parents must be on the same board, checked after the lock; cards can't change board (and `moveCard` now rejects another board's column), so there's no cross-board bypass. Transaction-scoped: released on commit **and** rollback (tested: a failed attempt doesn't hold up the next one). Other boards aren't blocked (tested with a lock held on one board). The concurrency test fails with the lock removed |
+| Archive / restore | ✅ | Any member; audited as `CARD_UPDATED {archived}` |
+| Archived = read-only | ✅ | `loadWritableCard` is the single gate: card fields, parent, blocking, assignees, labels, approver and sign-off, comments (create, edit, delete incl. admin moderation), checklist (create, toggle, delete), custom field values, attachments (create, delete), and event automations. Cards on deleted boards are refused the same way, and so is creating a card on a deleted board. Reads, restore and admin delete still work. UI: panel sections disabled, title read-only |
+| Permanent delete | ✅ | Org ADMIN, archived card, `confirm: true`. Audit row keeps title and board |
+| Attachment cleanup | ✅ | Authorization, then DB delete and audit (paths recorded, `storageCleanup: "pending"`), **commit**, then `card.cleanupFiles` removes the files with the admin's session (storage RLS applies). A failed DB delete never touches files. A failed cleanup stays `pending`, is logged, and is listed under board settings → Archived cards with Retry. Cleanup is idempotent. Paths must be `<org>/<card>/<name>` (checked when recorded and again before removal). An upload the server refuses to record is removed by the client. Verified in the browser: real file uploaded → card deleted → 0 storage objects, status `done` |
+| Exclusion | ✅ | Board, search, My Work, dashboard counts, sub-tasks, rollups (single-card and board export now agree), due reminders, overdue automations. Cards on deleted boards are excluded from search, My Work, reminders and overdue automations |
+| Blocked since | ✅ | First `CARD_BLOCKED` after the latest `CARD_UNBLOCKED`. Column-driven blocks are now logged |
+| Board settings → Archived cards | ✅ | Restore (all) / Delete (admins) / pending file cleanups (admins) |
+
+Tests: unit 57/57, integration 121/121 (98 baseline + 23 new); typecheck,
+lint (0 errors, 1 old warning) and `next build` pass. Cron SQL tests
+were shown to fail against the old function definitions.
+
+**Production deployment needed separately (not applied):**
+`prisma/rls/011_due_reminders.sql` and `012_automation_runs.sql` changed
+(one `join boards … archived_at is null` each). After `fix/core-stability`
+merges, run `KELBARA_ALLOW_PROD=1 KELBARA_PROD_PROJECT_REF=<ref> npm run
+db:rls:prod` (re-creates the functions; idempotent; app_user's password
+is left alone when the production `DATABASE_URL` works). Needs explicit
+approval.
+
+**Known limitations**
+- The Storage upload itself is direct from the browser under storage
+  RLS (org folder only), so a crafted client can still put a file in its
+  org's folder for an archived card. It can't *register* it, and the
+  normal client removes refused uploads. Tightening needs a
+  storage-policy change (`004_storage.sql`, protected).
+- A cleanup that's never retried leaves files until an admin clicks
+  Retry. There's no scheduled sweep, by choice: no new background
+  infrastructure.
+- Archive/restore use `CARD_UPDATED`; dedicated audit actions wait for M6
+  (migration).
+- Navigation buttons inside the archived panel's disabled sections
+  (e.g. "Open parent") are disabled too.
+- Blocks applied by column moves before this change have no
+  "blocked since" date.
+
+### L2 — Several worktrees on one local stack
+
+- One `app_user` password per clone in `.git/kelbara-local/` (shared by
+  all worktrees, mode 600, never tracked). `apply.ts` accepts it only for
+  local env files, a local `KELBARA_ENV` and Kelbara local URLs. The
+  runner also checks the container owns port 55322. Production is
+  untouched, and a negative test confirms refusal with
+  `KELBARA_ENV=production`.
+- DB-changing commands and integration tests take a session advisory
+  lock, so they run one at a time. Verified: two worktrees started
+  `test:integration` together; one waited, both passed 121/121, and setup
+  in the new worktree didn't break the existing one.
+- The schema is shared across worktrees; `db:local:reset` before testing a
+  branch with different migrations (runbook).
+- `kelbara-wt/template-signoff` (`test/pr12-on-local-env`) predates this
+  tooling. Don't run `db:rls`/`setup` there, because its old `apply.ts`
+  would rotate the password again. Rebase or discard it after PR #12.
 
 ### S3 / M8 — Board-level access control (design only — not implemented)
 

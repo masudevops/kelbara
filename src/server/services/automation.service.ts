@@ -23,6 +23,14 @@ export async function runEventAutomations(
     columnId?: string;
   },
 ) {
+  // Callers already refuse writes to archived cards (loadWritableCard);
+  // this keeps any future caller from acting on one behind the scenes.
+  const card = await db.card.findUnique({
+    where: { id: event.cardId },
+    select: { archivedAt: true, board: { select: { archivedAt: true } } },
+  });
+  if (!card || card.archivedAt || card.board.archivedAt) return;
+
   const automations = await db.automation.findMany({
     where: {
       boardId: event.boardId,

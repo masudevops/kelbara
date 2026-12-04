@@ -273,7 +273,8 @@ describe("card mutations", () => {
     const card = await caller.card.create({ boardId, columnId, title: "Survives blocker deletion" });
     await caller.card.toggleBlocked({ cardId: card.id, isBlocked: true, blockedByCardId: blocker.id });
 
-    await caller.card.delete({ cardId: blocker.id });
+    await caller.card.setArchived({ cardId: blocker.id, archived: true });
+    await caller.card.delete({ cardId: blocker.id, confirm: true });
 
     const fetched = await caller.card.byId({ cardId: card.id });
     expect(fetched.isBlocked).toBe(true);

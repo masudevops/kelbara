@@ -13,6 +13,9 @@ import {
   listAssignedToMeSchema,
   setCardApproverSchema,
   approveCardSchema,
+  setCardArchivedSchema,
+  listArchivedCardsSchema,
+  cleanupDeletedCardFilesSchema,
 } from "@/schemas/card.schema";
 import {
   createCard,
@@ -24,6 +27,11 @@ import {
   setCardAssignees,
   setCardApprover,
   setCardApproval,
+  setCardArchived,
+  loadWritableCard,
+  getBlockedSince,
+  cleanupDeletedCardFiles,
+  listPendingFileCleanups,
 } from "../services/card.service";
 import { runEventAutomations } from "../services/automation.service";
 import {
@@ -39,9 +47,10 @@ const cardInclude = {
   labels: { include: { label: true } },
   checklistItems: { orderBy: { position: "asc" as const } },
   _count: { select: { comments: true } },
-  parent: { select: { id: true, title: true } },
-  blockedByCard: { select: { id: true, title: true } },
+  parent: { select: { id: true, title: true, archivedAt: true } },
+  blockedByCard: { select: { id: true, title: true, archivedAt: true } },
   children: {
+    where: { archivedAt: null },
     select: { id: true, title: true, isBlocked: true, column: { select: { isDoneColumn: true } } },
     orderBy: { createdAt: "asc" as const },
   },
@@ -67,6 +76,7 @@ export const cardRouter = router({
       where: {
         organizationId: input.organizationId,
         archivedAt: null,
+        board: { archivedAt: null },
         assignees: { some: { userId: ctx.userId } },
       },
       include: {
@@ -86,13 +96,32 @@ export const cardRouter = router({
     if (!card) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
-    return card;
+    const blockedSince = card.isBlocked ? ((await getBlockedSince(ctx.db, [card.id])).get(card.id) ?? null) : null;
+    return { ...card, blockedSince };
   }),
+
+  /// The board's archive, newest first, for restore / permanent delete.
+  listArchived: protectedProcedure.input(listArchivedCardsSchema).query(({ ctx, input }) =>
+    ctx.db.card.findMany({
+      where: { boardId: input.boardId, archivedAt: { not: null } },
+      select: {
+        id: true,
+        title: true,
+        archivedAt: true,
+        column: { select: { name: true } },
+        cardType: { select: { name: true, color: true } },
+      },
+      orderBy: { archivedAt: "desc" },
+    }),
+  ),
 
   create: protectedProcedure.input(createCardSchema).mutation(async ({ ctx, input }) => {
     const board = await ctx.db.board.findUnique({ where: { id: input.boardId } });
     if (!board) {
       throw new TRPCError({ code: "NOT_FOUND" });
+    }
+    if (board.archivedAt) {
+      throw new TRPCError({ code: "PRECONDITION_FAILED", message: "This board has been deleted." });
     }
 
     return createCard(ctx.db, {
@@ -107,10 +136,7 @@ export const cardRouter = router({
   }),
 
   update: protectedProcedure.input(updateCardSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     const { cardId, ...fields } = input;
     return updateCard(ctx.db, {
@@ -123,10 +149,7 @@ export const cardRouter = router({
   }),
 
   move: protectedProcedure.input(moveCardSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     const updated = await moveCard(ctx.db, {
       organizationId: card.organizationId,
@@ -152,10 +175,7 @@ export const cardRouter = router({
   }),
 
   toggleBlocked: protectedProcedure.input(toggleBlockedSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     return toggleBlocked(ctx.db, {
       organizationId: card.organizationId,
@@ -169,10 +189,7 @@ export const cardRouter = router({
   }),
 
   setAssignees: protectedProcedure.input(setCardAssigneesSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     const { addedUserIds } = await setCardAssignees(ctx.db, {
       organizationId: card.organizationId,
@@ -198,10 +215,7 @@ export const cardRouter = router({
   }),
 
   setLabels: protectedProcedure.input(setCardLabelsSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     await setCardLabels(ctx.db, {
       organizationId: card.organizationId,
@@ -216,10 +230,7 @@ export const cardRouter = router({
   /// Sign-off workflow (Epic 16). Admin-only: if anyone could name
   /// themselves approver, the gate would mean nothing.
   setApprover: protectedProcedure.input(setCardApproverSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
     await assertAdmin(ctx.db, card.organizationId, ctx.userId);
 
     if (input.approverId) {
@@ -244,10 +255,7 @@ export const cardRouter = router({
   }),
 
   approve: protectedProcedure.input(approveCardSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     const { changed } = await setCardApproval(ctx.db, {
       organizationId: card.organizationId,
@@ -261,18 +269,50 @@ export const cardRouter = router({
     return { success: true };
   }),
 
-  delete: protectedProcedure.input(deleteCardSchema).mutation(async ({ ctx, input }) => {
+  /// Archive / restore: any active member (board-level roles are M8).
+  setArchived: protectedProcedure.input(setCardArchivedSchema).mutation(async ({ ctx, input }) => {
     const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
     if (!card) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
 
-    await deleteCard(ctx.db, {
+    await setCardArchived(ctx.db, {
       organizationId: card.organizationId,
       actorId: ctx.userId,
       cardId: input.cardId,
+      archived: input.archived,
     });
 
     return { success: true };
   }),
+
+  /// Permanent delete: org admins only, archived cards only. The client
+  /// follows up with cleanupFiles({ auditLogId }) once this has committed.
+  delete: protectedProcedure.input(deleteCardSchema).mutation(async ({ ctx, input }) => {
+    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
+    if (!card) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+    await assertAdmin(ctx.db, card.organizationId, ctx.userId);
+
+    return deleteCard(ctx.db, {
+      organizationId: card.organizationId,
+      actorId: ctx.userId,
+      cardId: input.cardId,
+    });
+  }),
+
+  /// Removes a deleted card's attachment files (admin, idempotent, retryable).
+  cleanupFiles: protectedProcedure.input(cleanupDeletedCardFilesSchema).mutation(async ({ ctx, input }) => {
+    const entry = await ctx.db.auditLog.findUnique({ where: { id: input.auditLogId } });
+    if (!entry) {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+    await assertAdmin(ctx.db, entry.organizationId, ctx.userId);
+    return cleanupDeletedCardFiles(ctx.db, input.auditLogId);
+  }),
+
+  pendingFileCleanups: protectedProcedure.input(listArchivedCardsSchema).query(({ ctx, input }) =>
+    listPendingFileCleanups(ctx.db, input.boardId),
+  ),
 });

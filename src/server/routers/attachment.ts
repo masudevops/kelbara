@@ -6,6 +6,8 @@ import {
   deleteAttachmentSchema,
 } from "@/schemas/attachment.schema";
 import { createClient } from "@/lib/supabase/server";
+import { loadWritableCard } from "../services/card.service";
+import { isAttachmentPathFor } from "../services/attachment.service";
 
 export const attachmentRouter = router({
   list: protectedProcedure.input(listAttachmentsSchema).query(({ ctx, input }) =>
@@ -17,9 +19,9 @@ export const attachmentRouter = router({
   ),
 
   create: protectedProcedure.input(createAttachmentSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
+    const card = await loadWritableCard(ctx.db, input.cardId);
+    if (!isAttachmentPathFor(input.storagePath, card.organizationId, card.id)) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That file doesn't belong to this card." });
     }
 
     // The file is already in Storage by the time this runs (the browser
@@ -45,12 +47,15 @@ export const attachmentRouter = router({
     if (!attachment) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    const card = await loadWritableCard(ctx.db, attachment.cardId);
 
     // Uses the caller's own session (cookie-based), so this respects the
     // exact same storage.objects RLS policy as the upload — not a
     // service-role bypass.
-    const supabase = await createClient();
-    await supabase.storage.from("attachments").remove([attachment.storagePath]);
+    if (isAttachmentPathFor(attachment.storagePath, card.organizationId, card.id)) {
+      const supabase = await createClient();
+      await supabase.storage.from("attachments").remove([attachment.storagePath]);
+    }
 
     await ctx.db.attachment.delete({ where: { id: input.attachmentId } });
 

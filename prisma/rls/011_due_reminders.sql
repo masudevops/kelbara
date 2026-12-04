@@ -58,6 +58,8 @@ as $$
         else 'DUE_SOON'
       end)::"NotificationType" as kind
     from cards c
+    -- Deleting a board archives it; its cards get no more reminders.
+    join boards b on b.id = c.board_id and b.archived_at is null
     join columns col on col.id = c.column_id and not col.is_done_column
     join card_assignees ca on ca.card_id = c.id and ca.user_id is not null
     join users u on u.id = ca.user_id
