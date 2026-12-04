@@ -21,6 +21,21 @@ const BOARD = "QA Smoke";
 const results: { name: string; ok: boolean; detail?: string }[] = [];
 const errors: string[] = [];
 
+/// The workspace the page is signed into, from the sidebar switcher's
+/// accessible name ("Workspace: <name>. Switch workspace").
+async function currentWorkspaceName(page: Page): Promise<string> {
+  const label = await page.getByRole("button", { name: /Switch workspace/ }).first().getAttribute("aria-label");
+  return label?.match(/^Workspace: (.*)\. Switch workspace$/)?.[1] ?? "";
+}
+
+/// Waits for sign-in to land in a workspace, failing fast (and clearly)
+/// when the login rate limiter answers instead.
+async function awaitSignedIn(page: Page) {
+  const limited = page.getByText(/Too many requests/);
+  await Promise.race([page.waitForURL(/\/w\/[^/]+/, { timeout: 30000 }), limited.waitFor({ timeout: 30000 })]);
+  if (await limited.isVisible()) throw new Error(`login rate-limited: ${await limited.innerText()}`);
+}
+
 async function check(name: string, fn: () => Promise<string | void>) {
   try {
     const detail = await fn();
@@ -49,13 +64,13 @@ async function signIn(page: Page, who: "admin" | "member", login: { email: strin
     await page.fill('input[type="email"]', login.email);
     await page.fill('input[type="password"]', login.password);
     await page.click('button[type="submit"]');
-    await page.waitForURL(/\/w\/[^/]+/, { timeout: 30000 });
+    await awaitSignedIn(page);
   });
   await check(`${who}: workspace guard`, async () => {
     slug = new URL(page.url()).pathname.split("/")[2];
-    const name = (await page.locator(`a[href="/w/${slug}"]`).first().innerText()).split("\n").map((s) => s.trim());
-    if (!name.includes(creds.workspaceName)) {
-      throw new Error(`signed into "${name.join(" ")}", not "${creds.workspaceName}". Stopping before any change.`);
+    const name = await currentWorkspaceName(page);
+    if (name !== creds.workspaceName) {
+      throw new Error(`signed into "${name}", not "${creds.workspaceName}". Stopping before any change.`);
     }
     return creds.workspaceName;
   });
@@ -112,9 +127,9 @@ async function main() {
 
     await check("admin: workspace guard", async () => {
       slug = new URL(page.url()).pathname.split("/")[2];
-      const name = (await page.locator(`a[href="/w/${slug}"]`).first().innerText()).split("\n").map((s) => s.trim());
-      if (!name.includes(creds.workspaceName)) {
-        throw new Error(`signed into "${name.join(" ")}", not "${creds.workspaceName}". Stopping before any change.`);
+      const name = await currentWorkspaceName(page);
+      if (name !== creds.workspaceName) {
+        throw new Error(`signed into "${name}", not "${creds.workspaceName}". Stopping before any change.`);
       }
       return creds.workspaceName;
     });
