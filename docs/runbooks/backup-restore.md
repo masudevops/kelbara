@@ -33,6 +33,37 @@ point, not something to quietly work around.
 Whichever is chosen, update this doc's "Current state" section to match —
 this file rots the moment the plan changes underneath it.
 
+## Manual verified backups (current practice, free plan)
+
+Before any production migration or SQL deployment, the operator runs
+`KELBARA_ALLOW_PROD=1 KELBARA_PROD_PROJECT_REF=<ref> npm run db:backup:prod`.
+It writes `~/kelbara-backups/production-<timestamp>/` and only reports
+success after verifying row counts against the live database and
+test-restoring the public schema in a throwaway container. See
+`local-development.md` → Production. A failed verification means **no
+backup**: don't proceed with the migration.
+
+### Restoring from a manual backup
+
+Destructive to the target: needs the owner's explicit approval.
+
+1. Prefer restoring into a **new** Supabase project, then repoint
+   Vercel, over overwriting production in place.
+2. With `$TARGET_URL` the target's direct connection string:
+   ```bash
+   psql "$TARGET_URL" -f roles.sql            # role errors for platform roles are expected
+   psql "$TARGET_URL" -v ON_ERROR_STOP=1 -f schema.sql
+   psql "$TARGET_URL" -v ON_ERROR_STOP=1 -c "SET session_replication_role = replica" -f data.sql
+   ```
+   This follows Supabase's documented dump/restore procedure. `data.sql`
+   also holds `auth` and `storage` rows, so a new Supabase project
+   restores logins too.
+3. Re-apply RLS functions if needed (`db:sql:prod`) and check
+   `manifest.json` row counts against the restored DB.
+4. Spot-check tenant isolation by signing in as two test accounts from
+   different workspaces. Never run the integration suite against a
+   production database.
+
 ## If a restore is ever needed (once backups exist)
 
 These steps apply once the project is on a plan with dashboard backups

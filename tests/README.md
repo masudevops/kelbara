@@ -8,8 +8,14 @@ request would. Given how much this app leans on RLS for tenant isolation
 (see `prisma/rls/`), testing that boundary against a mocked Prisma client
 would prove nothing — it has to hit the real database.
 
-**Run with `npm test`** (loads `.env.local`, same as every other DB
-script in this repo — `db:migrate`, `db:seed`, etc.).
+**Run with `npm run test:integration`** against the **local Supabase
+stack only** (loads `.env.test.local`; see
+`docs/runbooks/local-development.md`). `tests/setup.ts` refuses any
+database that isn't the Kelbara local stack, with no production override.
+
+Pure-logic tests live in `tests/unit/` and run with `npm run test:unit`,
+with no database or env needed. Vitest runs them as a separate `unit`
+project (`vitest.config.mts`).
 
 ## What's covered
 
