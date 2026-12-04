@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { countRowsInDataDump, resolveRlsFiles } from "../../scripts/lib/db-ops";
+import { checkDumpWithinWindow, countRowsInDataDump, resolveRlsFiles } from "../../scripts/lib/db-ops";
 
 describe("countRowsInDataDump", () => {
   it("counts COPY rows per schema-qualified table", () => {
@@ -29,5 +29,19 @@ describe("resolveRlsFiles", () => {
     expect(() => resolveRlsFiles([])).toThrow(/Name the/);
     expect(() => resolveRlsFiles(["../apply.ts"])).toThrow(/Not an RLS file/);
     expect(() => resolveRlsFiles(["999_missing.sql"])).toThrow(/No such file/);
+  });
+});
+
+describe("checkDumpWithinWindow", () => {
+  const m = (o: Record<string, number>) => new Map(Object.entries(o));
+  it("accepts a dump taken while rows were being added or removed", () => {
+    expect(checkDumpWithinWindow(m({ c: 7 }), m({ c: 8 }), m({ c: 7 }))).toEqual([]);
+    expect(checkDumpWithinWindow(m({ c: 7 }), m({ c: 8 }), m({ c: 8 }))).toEqual([]);
+    expect(checkDumpWithinWindow(m({ c: 9 }), m({ c: 8 }), m({ c: 9 }))).toEqual([]);
+  });
+  it("rejects a dump outside the window (missing or extra rows)", () => {
+    expect(checkDumpWithinWindow(m({ c: 7 }), m({ c: 8 }), m({ c: 6 }))).toHaveLength(1);
+    expect(checkDumpWithinWindow(m({ c: 7 }), m({ c: 7 }), m({ c: 9 }))).toHaveLength(1);
+    expect(checkDumpWithinWindow(m({ c: 3 }), m({ c: 3 }), m({}))).toHaveLength(1);
   });
 });

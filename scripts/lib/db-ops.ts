@@ -142,22 +142,46 @@ function verifyRestore(dir: string, expected: Map<string, number>): string[] {
   }
 }
 
+/// The data dump is one consistent snapshot taken at some moment between
+/// the "before" and "after" live counts, so on a database in use each
+/// table's dumped row count must lie within [before, after] (either order:
+/// rows can be added or removed meanwhile). Returns the problems found.
+export function checkDumpWithinWindow(
+  before: Map<string, number>,
+  after: Map<string, number>,
+  dumped: Map<string, number>,
+): string[] {
+  const problems: string[] = [];
+  for (const [table, b] of before) {
+    const a = after.get(table) ?? b;
+    const d = dumped.get(table) ?? 0;
+    if (d < Math.min(a, b) || d > Math.max(a, b)) {
+      problems.push(`${table}: ${d} rows dumped, live was ${b} before and ${a} after the dump`);
+    }
+  }
+  return problems;
+}
+
 /// Dumps roles, schema and data (COPY format) to
 /// ~/kelbara-backups/<label>-<timestamp>/ (mode 700/600, outside the
-/// repo), then verifies: every public table is in the schema, data row
-/// counts match the live database, and a full restore into a throwaway
-/// container reproduces those counts. Throws if any check fails.
+/// repo), then verifies: every public table is in the schema, each table's
+/// dumped row count is consistent with the live counts taken just before
+/// and after the data dump (checkDumpWithinWindow), and a restore into a
+/// throwaway container reproduces the dumped counts. Throws if any check
+/// fails.
 export async function backupDatabase(params: { label: string; directUrl: string; remote: boolean; projectRef?: string }) {
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
   const dir = path.join(os.homedir(), "kelbara-backups", `${params.label}-${stamp}`);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   const target = params.remote ? [`--remote=${params.directUrl}`] : [];
 
+  let before = new Map<string, number>();
   for (const [file, flags] of [
     ["roles.sql", ["--role-only"]],
     ["schema.sql", []],
     ["data.sql", ["--data-only", "--use-copy"]],
   ] as const) {
+    if (file === "data.sql") before = await liveTableCounts(params.directUrl);
     console.log(`  dumping ${file}…`);
     const result = sh(supabaseBin(), ["db", "dump", ...target, ...flags, "-f", path.join(dir, file)], {
       redactValue: params.directUrl,
@@ -167,23 +191,28 @@ export async function backupDatabase(params: { label: string; directUrl: string;
   }
 
   console.log("  verifying…");
-  const live = await liveTableCounts(params.directUrl);
+  const after = await liveTableCounts(params.directUrl);
   const schemaSql = fs.readFileSync(path.join(dir, "schema.sql"), "utf8");
   const dumped = countRowsInDataDump(fs.readFileSync(path.join(dir, "data.sql"), "utf8"));
   const problems: string[] = [];
-  for (const [table, n] of live) {
+  for (const table of before.keys()) {
     const [schema, name] = table.split(".");
     if (schema === "public" && !schemaSql.includes(`"public"."${name}"`)) problems.push(`schema.sql has no table ${table}`);
-    if ((dumped.get(table) ?? 0) !== n) problems.push(`${table}: ${dumped.get(table) ?? 0} rows dumped, ${n} live`);
   }
-  if (problems.length === 0) problems.push(...verifyRestore(dir, live));
+  problems.push(...checkDumpWithinWindow(before, after, dumped));
+  // The restore must reproduce exactly what was dumped.
+  const expected = new Map([...before.keys()].map((t) => [t, dumped.get(t) ?? 0]));
+  if (problems.length === 0) problems.push(...verifyRestore(dir, expected));
+  const liveWrites = [...before].filter(([t, n]) => after.get(t) !== n).map(([t]) => t);
+  if (liveWrites.length > 0) console.log(`  (live writes during the backup to: ${liveWrites.join(", ")})`);
 
-  const totalRows = [...live.values()].reduce((a, b) => a + b, 0);
+  const totalRows = [...expected.values()].reduce((a, b) => a + b, 0);
   const manifest = {
     createdAt: new Date().toISOString(),
     label: params.label,
     projectRef: params.projectRef,
-    tables: Object.fromEntries(live),
+    tables: Object.fromEntries(expected),
+    liveWritesDuringBackup: liveWrites,
     totalRows,
     files: Object.fromEntries(
       ["roles.sql", "schema.sql", "data.sql"].map((f) => [
@@ -199,7 +228,7 @@ export async function backupDatabase(params: { label: string; directUrl: string;
   if (problems.length > 0) {
     throw new EnvGuardError(`Backup written to ${dir} but NOT verified:\n  - ${problems.join("\n  - ")}`);
   }
-  console.log(`\n✓ Backup verified: ${live.size} tables, ${totalRows} rows, restore-tested.\n  ${dir}`);
+  console.log(`\n✓ Backup verified: ${expected.size} tables, ${totalRows} rows, restore-tested.\n  ${dir}`);
   return dir;
 }
 
