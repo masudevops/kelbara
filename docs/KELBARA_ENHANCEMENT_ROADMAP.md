@@ -262,6 +262,39 @@ approval.
   tooling. Don't run `db:rls`/`setup` there, because its old `apply.ts`
   would rotate the password again. Rebase or discard it after PR #12.
 
+### D1 — PR 1 Dashboard (`feat/phase1-dashboard`, uncommitted)
+
+Stacked on `fix/core-stability`. No migrations, no protected files.
+
+| Item | Done | Notes |
+|---|---|---|
+| Summary: Total / Open / Completed / Blocked / Overdue | ✅ | Open + Completed = Total. Blocked and Overdue are open tasks and overlap (shown explicitly). No "In progress" until 1.2b |
+| Board overview | ✅ | Wording is "% of tasks done", never project completion. Boards with no tasks show "No tasks yet"; boards with no Done column say nothing can count as completed. `floor`, so 100% means every task |
+| Upcoming deadlines | ✅ | Open tasks due today through +7 days |
+| Needs attention | ✅ | Overdue, Blocked (with blocked-since), Unassigned, Awaiting sign-off. Counts are exact, lists show 6 and say "Showing 6 of N. Open each board to see the rest" |
+| Recent activity | ✅ | Audit log, excluding archived tasks and deleted boards |
+| Navigation | ✅ | Blocked/Overdue tiles jump to their lists on the same page (`#attention-*`); task rows deep-link to the card (`?card=`). No filtered view is implied |
+| New task | ✅ | Board + column picker. Boards without columns (e.g. Blank) are listed but disabled, with a note to add a column; nothing is created automatically. Sign-off-gated columns aren't offered. Opens the new card on its board |
+| States | ✅ | Skeleton loading, error with Try again, no-boards empty state, empty states per section |
+| Exclusions | ✅ | Archived tasks and deleted boards everywhere (SQL and Prisma filters, plus RLS) |
+| Aggregation | ✅ | Per-board counts in one SQL `count(*) filter (…) group by board_id`; lists and counts are DB-side. Fixes A5. The old `dashboard.stats` (loaded every card) is replaced by `dashboard.overview` |
+| Identifiers | ✅ | `SHT.xx` removed (A3) |
+| Column names | ✅ | Only `isDoneColumn` / `isBlocked` / `requiresApproval` flags (tested with columns named "Queue"/"Shipped") |
+| Time zone | ✅ | The browser's IANA zone; its calendar date is sent as `today` and compared with `due_date::date` (due dates are calendar dates at UTC midnight). Re-evaluated when the tab regains focus. The server rejects dates more than a day from UTC |
+
+Tests: unit 67/67 (10 new in `dashboard-metrics.test.ts`), integration
+129/129 (8 new in `tests/dashboard.test.ts`, incl. tenant isolation,
+overlap, exclusions and viewer-date semantics); typecheck, lint and build
+pass. Browser: light, dark, phone (390px, no overflow), the New task flow
+incl. a Blank board, and a member account; 0 console or page errors.
+
+**Limitations:** there's no org or user time zone setting (it would need a
+migration), so the dashboard follows the viewer's device while email
+reminders and overdue automations use UTC dates. A task due today can be
+"overdue" for a viewer east of UTC before the cron agrees. Data loads
+client-side, because "today" depends on the browser, so there's no SSR
+for the dashboard body. Activity is the latest 12 entries, not paginated.
+
 ### S3 / M8 — Board-level access control (design only — not implemented)
 
 - `Board.visibility` enum `WORKSPACE` (default; **every existing board**,

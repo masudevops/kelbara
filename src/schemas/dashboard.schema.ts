@@ -6,7 +6,3 @@ export const dashboardOverviewSchema = z.object({
   /// dates are calendar dates, so overdue / due-soon compare against this.
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 });
-
-export const dashboardStatsSchema = z.object({
-  organizationId: z.string(),
-});
