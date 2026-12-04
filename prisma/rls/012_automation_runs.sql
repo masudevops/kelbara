@@ -8,9 +8,9 @@
 alter table automation_runs enable row level security;
 
 drop policy if exists tenant_isolation on automation_runs;
-create policy tenant_isolation on automation_runs
-  using (board_id = any (select app.readable_board_ids()))
-  with check (board_id = any (select app.editable_board_ids()));
+create policy tenant_isolation on automation_runs for select
+  -- Read-only for users: runs are written only by app.run_overdue_automations().
+  using (board_id = any (select app.readable_board_ids()));
 
 -- ------------------------------------------------------------
 -- app.run_overdue_automations()

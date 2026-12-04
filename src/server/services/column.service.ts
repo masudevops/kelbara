@@ -25,6 +25,7 @@ export async function createColumn(
     actorId: params.actorId,
     action: "COLUMN_CREATED",
     entityType: "column",
+    boardId: column.boardId,
     entityId: column.id,
   });
 
@@ -58,6 +59,7 @@ export async function updateColumn(
     actorId: params.actorId,
     action: "COLUMN_UPDATED",
     entityType: "column",
+    boardId: column.boardId,
     entityId: column.id,
   });
 
@@ -84,6 +86,7 @@ export async function reorderColumn(
     actorId: params.actorId,
     action: "COLUMN_REORDERED",
     entityType: "column",
+    boardId: column.boardId,
     entityId: column.id,
   });
 
@@ -94,6 +97,7 @@ export async function deleteColumn(
   db: Prisma.TransactionClient,
   params: { organizationId: string; actorId: string; columnId: string },
 ) {
+  const { boardId } = await db.column.findUniqueOrThrow({ where: { id: params.columnId }, select: { boardId: true } });
   await db.column.delete({ where: { id: params.columnId } });
 
   await writeAuditLog(db, {
@@ -101,6 +105,7 @@ export async function deleteColumn(
     actorId: params.actorId,
     action: "COLUMN_DELETED",
     entityType: "column",
+    boardId,
     entityId: params.columnId,
   });
 }

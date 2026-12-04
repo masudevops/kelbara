@@ -2,6 +2,7 @@ import type { Automation, Prisma } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { writeAuditLog } from "./audit.service";
 import { moveCard } from "./card.service";
+import { canUserReadBoard } from "../board-access";
 import { notifyAutomationTriggered, notifyCardAssigned } from "./notification.service";
 
 /// Runs a board's enabled automations for one event-driven trigger
@@ -116,6 +117,7 @@ async function applyAction(
         where: { organizationId: event.organizationId, userId: automation.actionUserId, status: "ACTIVE" },
       });
       if (!membership) return; // target left the workspace since the automation was set up
+      if (!(await canUserReadBoard(db, automation.actionUserId, automation.boardId))) return; // no access to this board
       await db.$queryRaw`select id from cards where id = ${event.cardId} for update`;
       const existing = await db.cardAssignee.findFirst({
         where: { cardId: event.cardId, userId: automation.actionUserId },

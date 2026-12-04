@@ -140,6 +140,15 @@ export async function createCard(
     db.column.findUniqueOrThrow({ where: { id: params.columnId } }),
     db.card.findFirst({ where: { columnId: params.columnId }, orderBy: { position: "desc" } }),
   ]);
+  if (column.boardId !== params.boardId) {
+    throw new TRPCError({ code: "BAD_REQUEST", message: "That column isn't on this board." });
+  }
+  if (params.cardTypeId) {
+    const type = await db.cardType.findUnique({ where: { id: params.cardTypeId }, select: { boardId: true } });
+    if (type?.boardId !== params.boardId) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That card type isn't on this board." });
+    }
+  }
   // A brand-new card has no approval yet.
   assertCanEnterColumn(null, column);
   const cardTypeId = params.cardTypeId ?? (await defaultCardTypeId(db, params.boardId));
@@ -202,6 +211,12 @@ export async function updateCard(
 
   if (fields.parentCardId) {
     await assertValidParent(db, { boardId, cardId, parentCardId: fields.parentCardId });
+  }
+  if (fields.cardTypeId) {
+    const type = await db.cardType.findUnique({ where: { id: fields.cardTypeId }, select: { boardId: true } });
+    if (type?.boardId !== boardId) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That card type isn't on this board." });
+    }
   }
 
   const card = await db.card.update({
@@ -421,6 +436,7 @@ export async function deleteCard(
     action: "CARD_DELETED",
     entityType: "card",
     entityId: params.cardId,
+    boardId: card.boardId,
     metadata: {
       title: card.title,
       boardId: card.boardId,

@@ -252,6 +252,9 @@ export const customFieldRouter = router({
     if (!definition) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    if (definition.cardTypeId !== card.cardTypeId) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That field doesn't belong to this card's type." });
+    }
     if (definition.fieldType === "FORMULA" || definition.fieldType === "ROLLUP") {
       throw new TRPCError({ code: "BAD_REQUEST", message: "A computed field's value can't be set directly." });
     }

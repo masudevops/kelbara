@@ -326,7 +326,8 @@ export const cardRouter = router({
     return cleanupDeletedCardFiles(ctx.db, input.auditLogId);
   }),
 
-  pendingFileCleanups: protectedProcedure.input(listArchivedCardsSchema).query(({ ctx, input }) =>
-    listPendingFileCleanups(ctx.db, input.boardId),
-  ),
+  pendingFileCleanups: protectedProcedure.input(listArchivedCardsSchema).query(async ({ ctx, input }) => {
+    await requireBoardAccess(ctx.db, input.boardId, ctx.userId, "manage");
+    return listPendingFileCleanups(ctx.db, input.boardId);
+  }),
 });

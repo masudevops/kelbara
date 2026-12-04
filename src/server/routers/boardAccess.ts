@@ -41,12 +41,34 @@ export const boardAccessRouter = router({
     const access = await requireBoardAccess(ctx.db, input.boardId, ctx.userId, "manage");
     if (access.visibility === input.visibility) return { changed: false };
     await ctx.db.board.update({ where: { id: input.boardId }, data: { visibility: input.visibility } });
+    if (input.visibility === "RESTRICTED") {
+      // Older board-level history (board and column events written before
+      // they carried a board) moves inside the board's access boundary too.
+      const columnIds = (await ctx.db.column.findMany({ where: { boardId: input.boardId }, select: { id: true } })).map(
+        (c) => c.id,
+      );
+      await ctx.db.auditLog.updateMany({
+        where: {
+          organizationId: access.organizationId,
+          boardId: null,
+          cardId: null,
+          OR: [
+            { entityType: "board", entityId: input.boardId },
+            { entityType: "column", entityId: { in: columnIds } },
+            // Cards deleted before deletions carried a board record it here.
+            { action: "CARD_DELETED", metadata: { path: ["boardId"], equals: input.boardId } },
+          ],
+        },
+        data: { boardId: input.boardId },
+      });
+    }
     await writeAuditLog(ctx.db, {
       organizationId: access.organizationId,
       actorId: ctx.userId,
       action: "BOARD_ACCESS_CHANGED",
       entityType: "board",
       entityId: input.boardId,
+      boardId: input.boardId,
       metadata: { visibility: input.visibility },
     });
     return { changed: true };
@@ -75,6 +97,7 @@ export const boardAccessRouter = router({
       action: "BOARD_ACCESS_CHANGED",
       entityType: "board",
       entityId: input.boardId,
+      boardId: input.boardId,
       metadata: { member: input.userId, role: input.role },
     });
     return { success: true };
@@ -89,6 +112,7 @@ export const boardAccessRouter = router({
       action: "BOARD_ACCESS_CHANGED",
       entityType: "board",
       entityId: input.boardId,
+      boardId: input.boardId,
       metadata: { member: input.userId, role: null },
     });
     return { success: true };

@@ -445,6 +445,35 @@ access is revoked), email reminders and overdue automations (011/012 skip
 people without access), realtime (RLS under `authenticated`), CSV export
 (client data, RLS), archived tasks, board settings by role.
 
+**Independent security review** (separate reviewer agent; Codex isn't
+available in this environment), done twice: a full review, then verification
+of the fixes.
+- **Critical, pre-existing, live:** a member could promote themselves to
+  workspace admin through `membership.updateRole` from another workspace
+  they own. Fixed and released first as hotfix PR #26 (`1aee916`), with a
+  regression test that fails on the old code. Production audit history
+  shows **zero** role changes ever, so it was never exploited.
+- **Medium:** deleted restricted cards' history fell to workspace
+  visibility, and `apply.ts` applied policies non-atomically. Fixed:
+  board-preserving trigger with `board_id` fixed once set; board-tagged
+  board, column, access and deletion audit rows; re-tagging on restrict;
+  one-transaction apply.
+- **Low:** fixed:
+  - templates from a viewer or into another workspace;
+  - automation targets without access;
+  - borrowing another board's column, type or field;
+  - storage org check;
+  - config-table and audit/automation-run policy tightening.
+- **Speculative direct-API (PostgREST) findings:** not applicable to
+  production. `anon` has no write grants and `authenticated` has zero write
+  grants in the public schema (read-only check). Local Supabase defaults
+  differ.
+- Accepted: realtime DELETE events carry only primary keys; signed URLs
+  live up to 10 minutes after revocation; history of cards hard-deleted
+  before this release can't be re-attributed to a board.
+- Follow-up (owner decision, outside this scope): make the `memberships`
+  UPDATE policy admin-only as defence in depth (the API is fixed).
+
 **Rollout (expand → contract):** (done, PR #25) expand migration + backfill.
 This PR: verified backup → contract + audit-enum migrations →
 `db:sql:prod -- 013 011 012 014` (one transaction) → merge/deploy → QA

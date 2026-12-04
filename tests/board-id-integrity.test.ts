@@ -84,4 +84,21 @@ describe("board_id integrity", () => {
       /immutable/,
     );
   });
+
+  it("a card-less row's board, once set, can't be cleared or moved", async () => {
+    await db.query(
+      "insert into audit_logs (id, organization_id, action, entity_type, entity_id, board_id) values ('al_guard', $1, 'BOARD_ACCESS_CHANGED', 'board', $2, $2)",
+      [org.id, boardId],
+    );
+    await db.query("update audit_logs set board_id = null where id = 'al_guard'");
+    await db.query("update audit_logs set board_id = $1 where id = 'al_guard'", [otherBoardId]);
+    const { rows } = await db.query("select board_id from audit_logs where id = 'al_guard'");
+    expect(rows[0].board_id).toBe(boardId);
+    await expect(
+      db.query(
+        "insert into audit_logs (id, organization_id, action, entity_type, entity_id, board_id) values ('al_cross', $1, 'BOARD_ACCESS_CHANGED', 'board', 'x', $2)",
+        [other.id, boardId],
+      ),
+    ).rejects.toThrow(/outside its workspace/);
+  });
 });

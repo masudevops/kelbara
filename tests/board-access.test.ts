@@ -283,4 +283,83 @@ describe("board-level access", () => {
       expect(rows[0].n).toBeGreaterThanOrEqual(4);
     });
   });
+
+  describe("security review hardening", () => {
+    it("history of a deleted restricted card stays restricted; cleanups need manage", async () => {
+      const admin = callerAs(u.admin);
+      const doomed = await admin.card.create({ boardId: restricted, columnId: rCol, title: `${SECRET} doomed` });
+      await admin.comment.create({ cardId: doomed.id, body: "will be deleted" });
+      await admin.card.setArchived({ cardId: doomed.id, archived: true });
+      await admin.card.delete({ cardId: doomed.id, confirm: true });
+      // Every audit row about it (including CARD_DELETED, which has no card)
+      // keeps the restricted board and stays invisible to a non-member.
+      const rows = await db.query("select board_id from audit_logs where entity_id = $1 or (metadata->>'title') like $2", [
+        doomed.id,
+        `${SECRET}%`,
+      ]);
+      expect(rows.rows.length).toBeGreaterThan(0);
+      expect(rows.rows.every((r) => r.board_id === restricted)).toBe(true);
+      await asRole("app_user", u.member, async (c) => {
+        const { rows: seen } = await c.query("select count(*)::int n from audit_logs where board_id = $1 or entity_id = $1", [restricted]);
+        expect(seen[0].n).toBe(0);
+      });
+      await expect(callerAs(u.editor).card.pendingFileCleanups({ boardId: restricted })).rejects.toThrow(/managers/);
+      await expect(callerAs(u.member).card.pendingFileCleanups({ boardId: restricted })).rejects.toThrow(/NOT_FOUND/);
+    });
+
+    it("a viewer can't save the board as a template, nor into another workspace", async () => {
+      await expect(
+        callerAs(u.viewer).workflowTemplate.saveFromBoard({ organizationId: org.id, boardId: restricted, name: "leak" }),
+      ).rejects.toThrow(/managers/);
+      await expect(
+        callerAs(u.admin).workflowTemplate.saveFromBoard({ organizationId: otherOrg.id, boardId: restricted, name: "leak" }),
+      ).rejects.toThrow(/own workspace/);
+    });
+
+    it("automations can't target someone without access to the board", async () => {
+      await expect(
+        callerAs(u.admin).automation.create({
+          organizationId: org.id,
+          boardId: restricted,
+          name: "assign outsider",
+          trigger: "CARD_ASSIGNED",
+          action: "ASSIGN_USER",
+          actionUserId: u.member,
+        }),
+      ).rejects.toThrow(/doesn't have access/);
+    });
+
+    it("cards can't borrow another board's column or card type", async () => {
+      const a = callerAs(u.admin);
+      const wType = await a.cardType.create({ organizationId: org.id, boardId: workspaceBoard, name: "W type", color: "#22C55E" });
+      await expect(a.card.create({ boardId: restricted, columnId: wCol, title: "x" })).rejects.toThrow(/column isn't on this board/);
+      await expect(a.card.create({ boardId: restricted, columnId: rCol, title: "x", cardTypeId: wType.id })).rejects.toThrow(
+        /card type isn't on this board/,
+      );
+      await expect(a.card.update({ cardId: rCard, cardTypeId: wType.id })).rejects.toThrow(/card type isn't on this board/);
+    });
+
+    it("Postgres: viewers can't write audit rows or touch automation runs; editors can't change setup", async () => {
+      await expect(
+        asRole("app_user", u.viewer, (c) =>
+          c.query(
+            "insert into audit_logs (id, organization_id, action, entity_type, entity_id, board_id) values ('al_x', $1, 'CARD_UPDATED', 'card', 'x', $2)",
+            [org.id, restricted],
+          ),
+        ),
+      ).rejects.toThrow(/row-level security|violates/);
+      await asRole("app_user", u.admin, async (c) => {
+        const { rowCount } = await c.query("delete from audit_logs where board_id = $1", [restricted]);
+        expect(rowCount).toBe(0); // append-only for users, even admins
+      });
+      await expect(
+        asRole("app_user", u.editor, (c) =>
+          c.query("insert into columns (id, organization_id, board_id, name, position, updated_at) values ('col_x', $1, $2, 'x', 'z', now())", [
+            org.id,
+            restricted,
+          ]),
+        ),
+      ).rejects.toThrow(/row-level security|violates/);
+    });
+  });
 });

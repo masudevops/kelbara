@@ -13,6 +13,7 @@ using (
   and exists (
     select 1 from public.cards c
     where c.id = (storage.foldername(name))[2]
+      and c.organization_id = (storage.foldername(name))[1]
       and c.board_id = any (select app.readable_board_ids())
   )
 );
@@ -40,6 +41,7 @@ using (
   and exists (
     select 1 from public.cards c
     where c.id = (storage.foldername(name))[2]
+      and c.organization_id = (storage.foldername(name))[1]
       and c.board_id = any (select app.editable_board_ids())
   )
 );

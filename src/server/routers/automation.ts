@@ -7,7 +7,7 @@ import {
   deleteAutomationSchema,
 } from "@/schemas/automation.schema";
 import { normalizeAutomation, validateAutomationShape } from "@/lib/automation-rules";
-import { requireBoardAccess } from "../board-access";
+import { canUserReadBoard, requireBoardAccess } from "../board-access";
 
 export const automationRouter = router({
   list: protectedProcedure.input(listAutomationsSchema).query(({ ctx, input }) =>
@@ -57,6 +57,9 @@ export const automationRouter = router({
       });
       if (!membership) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "That person isn't a member of this workspace." });
+      }
+      if (!(await canUserReadBoard(ctx.db, fields.actionUserId, input.boardId))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That person doesn't have access to this board." });
       }
     }
 

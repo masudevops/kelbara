@@ -35,6 +35,7 @@ export async function createBoard(
     action: "BOARD_CREATED",
     entityType: "board",
     entityId: board.id,
+    boardId: board.id,
   });
 
   return board;
@@ -55,6 +56,7 @@ export async function archiveBoard(
     action: "BOARD_DELETED",
     entityType: "board",
     entityId: board.id,
+    boardId: board.id,
   });
 
   return board;
