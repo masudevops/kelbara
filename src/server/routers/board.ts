@@ -5,10 +5,11 @@ import {
   listBoardsSchema,
   boardByIdSchema,
   archiveBoardSchema,
+  setKeyPrefixSchema,
 } from "@/schemas/board.schema";
 import { createBoard, archiveBoard } from "../services/board.service";
 import { assertAdmin } from "../permissions";
-import { getBoardAccess } from "../board-access";
+import { getBoardAccess, requireBoardAccess } from "../board-access";
 
 export const boardRouter = router({
   list: protectedProcedure.input(listBoardsSchema).query(({ ctx, input }) =>
@@ -66,5 +67,26 @@ export const boardRouter = router({
       actorId: ctx.userId,
       boardId: input.boardId,
     });
+  }),
+
+  /// New tasks use the new prefix; existing task IDs never change. A prefix
+  /// another board uses, or ever issued IDs under, isn't available.
+  setKeyPrefix: protectedProcedure.input(setKeyPrefixSchema).mutation(async ({ ctx, input }) => {
+    const access = await requireBoardAccess(ctx.db, input.boardId, ctx.userId, "manage");
+    const [taken, issued] = await Promise.all([
+      ctx.db.board.findFirst({
+        where: { organizationId: access.organizationId, keyPrefix: input.prefix, id: { not: input.boardId } },
+        select: { id: true },
+      }),
+      ctx.db.$queryRaw<{ n: number }[]>`
+        select count(*)::int as n from cards
+        where organization_id = ${access.organizationId}
+          and key like ${input.prefix + "-%"}
+          and board_id <> ${input.boardId}`,
+    ]);
+    if (taken || (issued[0]?.n ?? 0) > 0) {
+      throw new TRPCError({ code: "CONFLICT", message: `${input.prefix} is already used in this workspace.` });
+    }
+    return ctx.db.board.update({ where: { id: input.boardId }, data: { keyPrefix: input.prefix } });
   }),
 });

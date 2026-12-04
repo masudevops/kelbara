@@ -124,6 +124,9 @@ export function SearchPalette({
                       style={{ backgroundColor: card.cardType.color }}
                     />
                   )}
+                  <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[11px] text-ink-muted">
+                    {card.key}
+                  </span>
                   <span className="min-w-0 flex-1 truncate text-ink">
                     {card.title}
                   </span>

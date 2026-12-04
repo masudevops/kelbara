@@ -81,13 +81,18 @@ export function CardPreview({
         <div className="mb-1 flex min-h-5 items-center justify-between gap-1">
           {card.cardType ? (
             <span className="flex min-w-0 items-center gap-1">
+              {card.key && (
+                <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[11px] text-ink-muted">
+                  {card.key} ·
+                </span>
+              )}
               <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: card.cardType.color }} />
               <span className="truncate font-[family-name:var(--font-plex-mono)] text-[11px] tracking-wide text-ink-muted uppercase">
                 {card.cardType.name}
               </span>
             </span>
           ) : (
-            <span />
+            <span className="font-[family-name:var(--font-plex-mono)] text-[11px] text-ink-muted">{card.key}</span>
           )}
           {quickActions && (
             <CardQuickActions
@@ -104,7 +109,14 @@ export function CardPreview({
       )}
 
       <div className="flex items-start justify-between gap-1">
-        <p className={cn("text-[13px] leading-snug font-medium text-ink", compact && "line-clamp-2")}>{card.title}</p>
+        <p className={cn("text-[13px] leading-snug font-medium text-ink", compact && "line-clamp-2")}>
+          {compact && card.key && (
+            <span className="mr-1 font-[family-name:var(--font-plex-mono)] text-[11px] font-normal text-ink-muted">
+              {card.key}
+            </span>
+          )}
+          {card.title}
+        </p>
         {compact && quickActions && (
           <CardQuickActions
             cardTitle={card.title}

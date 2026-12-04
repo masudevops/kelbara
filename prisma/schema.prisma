@@ -280,9 +280,10 @@ model Board {
   sourceTemplateId String?         @map("source_template_id")
   archivedAt       DateTime?       @map("archived_at")
   visibility       BoardVisibility @default(WORKSPACE)
-  /// Short task-ID prefix, e.g. "CON" (roadmap 2.2). Assigned by a DB
-  /// trigger; required once the task-keys backfill has run.
-  keyPrefix        String?         @map("key_prefix")
+  /// Short task-ID prefix, e.g. "CON" (roadmap 2.2). Unique in the
+  /// workspace and never reused; changing it affects new tasks only.
+  /// Assigned by a DB trigger when not given.
+  keyPrefix        String          @default(dbgenerated()) @map("key_prefix")
   /// Next task number on this board, allocated atomically by a DB trigger.
   nextCardNumber   Int             @default(1) @map("next_card_number")
   createdAt        DateTime        @default(now()) @map("created_at")
@@ -296,6 +297,7 @@ model Board {
   automations    Automation[]
   cardTypes      CardType[]
 
+  @@unique([organizationId, keyPrefix])
   @@index([organizationId])
   @@index([sourceTemplateId])
   @@map("boards")
@@ -529,9 +531,10 @@ model Label {
 
 model Card {
   id             String  @id @default(cuid())
-  /// Human-readable task ID ("CON-001"), set once by a DB trigger.
-  number         Int?    @map("number")
-  key            String? @map("key")
+  /// Human-readable task ID: number within the board and the stored key
+  /// ("CON-001"), set once at creation by a DB trigger and never changed.
+  number         Int     @default(dbgenerated()) @map("number")
+  key            String  @default(dbgenerated()) @map("key")
   organizationId String  @map("organization_id")
   boardId        String  @map("board_id")
   columnId       String  @map("column_id")
@@ -607,6 +610,8 @@ model Card {
   customFieldValues CustomFieldValue[]
   automationRuns    AutomationRun[]
 
+  @@unique([boardId, number])
+  @@unique([organizationId, key])
   @@index([organizationId])
   @@index([boardId])
   @@index([columnId])

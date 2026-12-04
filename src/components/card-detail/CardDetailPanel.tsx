@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, ChevronDown, CornerLeftUp, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
+import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, ChevronDown, CornerLeftUp, Copy, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -530,6 +530,19 @@ export function CardDetailPanel({
 
           {/* Status line: where the task is and what's holding it. */}
           <div className="mb-3 flex flex-wrap items-center gap-1.5 text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(card.key);
+                toast(`Copied ${card.key}`, "success");
+              }}
+              title="Copy task ID"
+              aria-label={`Task ID ${card.key}. Copy`}
+              className="flex items-center gap-1 rounded border border-line px-1.5 py-0.5 font-[family-name:var(--font-plex-mono)] text-[11px] text-ink-muted hover:border-accent/50 hover:text-ink"
+            >
+              {card.key}
+              <Copy className="h-3 w-3" />
+            </button>
             {card.parent && onOpenCard && (
               <button
                 type="button"
