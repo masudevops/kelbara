@@ -111,6 +111,7 @@ export function makeTempBoardCard(column: BoardColumn, title: string): BoardCard
     id: tempId(),
     key: "",
     number: 0,
+    owner: null,
     columnId: column.id,
     title,
     priority: "MEDIUM",

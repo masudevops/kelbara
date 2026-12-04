@@ -32,6 +32,8 @@ type MyWorkCard = {
   position: string;
   approverId: string | null;
   approvedAt: Date | null;
+  ownerId: string | null;
+  isOwner: boolean;
   archivedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -42,6 +44,8 @@ type MyWorkCard = {
 };
 
 type SortKey = "dueDate" | "priority" | "board";
+/// Roadmap 2.4: what the viewer is to the task.
+type Role = "" | "owner" | "collaborator";
 
 const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 
@@ -63,6 +67,7 @@ export function MyWorkView({
   const [blockedOnly, setBlockedOnly] = useState(false);
   const [showCompleted, setShowCompleted] = useState(false);
   const [boardFilter, setBoardFilter] = useState("");
+  const [role, setRole] = useState<Role>("");
   const [sortKey, setSortKey] = useState<SortKey>("dueDate");
 
   const boards = useMemo(() => {
@@ -76,6 +81,7 @@ export function MyWorkView({
     if (!showCompleted) result = result.filter((c) => !c.column.isDoneColumn);
     if (blockedOnly) result = result.filter((c) => c.isBlocked);
     if (boardFilter) result = result.filter((c) => c.board.id === boardFilter);
+    if (role) result = result.filter((c) => c.isOwner === (role === "owner"));
 
     return [...result].sort((a, b) => {
       if (sortKey === "priority") {
@@ -88,7 +94,7 @@ export function MyWorkView({
       const bTime = b.dueDate ? new Date(b.dueDate).getTime() : Infinity;
       return aTime - bTime;
     });
-  }, [cards, showCompleted, blockedOnly, boardFilter, sortKey]);
+  }, [cards, showCompleted, blockedOnly, boardFilter, role, sortKey]);
 
   function openCard(card: MyWorkCard) {
     router.push(`/w/${orgSlug}/boards/${card.board.id}?card=${card.id}`);
@@ -123,6 +129,17 @@ export function MyWorkView({
             ))}
           </Select>
         )}
+
+        <Select
+          value={role}
+          onChange={(e) => setRole(e.target.value as Role)}
+          className="w-auto"
+          aria-label="My role on the task"
+        >
+          <option value="">Owner or collaborator</option>
+          <option value="owner">I own</option>
+          <option value="collaborator">I collaborate on</option>
+        </Select>
 
         <label className="flex items-center gap-1.5 text-sm text-ink">
           <Checkbox checked={blockedOnly} onChange={(e) => setBlockedOnly(e.target.checked)} />
@@ -180,6 +197,11 @@ export function MyWorkView({
                     <span className="truncate text-sm font-medium text-ink">
                       {card.title}
                     </span>
+                    {card.isOwner && (
+                      <span className="shrink-0 rounded bg-[#D98324]/12 px-1.5 py-0.5 text-[11px] font-medium text-[#A35F12] dark:bg-[#F0A848]/20 dark:text-[#F0A848]">
+                        Owner
+                      </span>
+                    )}
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
                     <span className="flex items-center gap-1">

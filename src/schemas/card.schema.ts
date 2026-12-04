@@ -36,6 +36,13 @@ export const setCardAssigneesSchema = z.object({
   assignees: z.array(assigneeEntry),
 });
 
+/// Responsible owner (roadmap 2.4); null clears it. Making someone owner
+/// also assigns them.
+export const setCardOwnerSchema = z.object({
+  cardId: z.string(),
+  ownerId: z.string().nullable(),
+});
+
 export const moveCardSchema = z.object({
   cardId: z.string(),
   columnId: z.string(),

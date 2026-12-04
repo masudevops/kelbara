@@ -12,6 +12,7 @@ import {
   listCardsByBoardSchema,
   listAssignedToMeSchema,
   setCardApproverSchema,
+  setCardOwnerSchema,
   approveCardSchema,
   setCardArchivedSchema,
   listArchivedCardsSchema,
@@ -26,6 +27,7 @@ import {
   setCardLabels,
   setCardAssignees,
   setCardApprover,
+  setCardOwner,
   setCardApproval,
   setCardArchived,
   loadWritableCard,
@@ -45,6 +47,7 @@ import { canUserReadBoard, getBoardAccess, requireBoardAccess } from "../board-a
 const cardInclude = {
   cardType: true,
   assignees: { include: { user: true, contact: true } },
+  owner: { select: { id: true, fullName: true, email: true } },
   labels: { include: { label: true } },
   checklistItems: { orderBy: { position: "asc" as const } },
   _count: { select: { comments: true, attachments: true } },
@@ -73,8 +76,9 @@ export const cardRouter = router({
   /// "I'm one of the assignees" (via CardAssignee) narrows it to "mine"
   /// on top of that; a card with several assignees shows up once for
   /// each of them, not just for a single "primary" one.
-  listAssignedToMe: protectedProcedure.input(listAssignedToMeSchema).query(({ ctx, input }) =>
-    ctx.db.card.findMany({
+  /// `isOwner` marks the tasks the caller is responsible for (roadmap 2.4).
+  listAssignedToMe: protectedProcedure.input(listAssignedToMeSchema).query(async ({ ctx, input }) => {
+    const cards = await ctx.db.card.findMany({
       where: {
         organizationId: input.organizationId,
         archivedAt: null,
@@ -87,8 +91,9 @@ export const cardRouter = router({
         cardType: { select: { name: true, color: true } },
       },
       orderBy: { dueDate: "asc" },
-    }),
-  ),
+    });
+    return cards.map((card) => ({ ...card, isOwner: card.ownerId === ctx.userId }));
+  }),
 
   byId: protectedProcedure.input(cardByIdSchema).query(async ({ ctx, input }) => {
     const card = await ctx.db.card.findUnique({
@@ -221,6 +226,38 @@ export const cardRouter = router({
     }
 
     return { success: true };
+  }),
+
+  /// Responsible owner (roadmap 2.4): anyone who can edit the task can
+  /// choose one, from people who can see the board.
+  setOwner: protectedProcedure.input(setCardOwnerSchema).mutation(async ({ ctx, input }) => {
+    const card = await loadWritableCard(ctx.db, input.cardId, ctx.userId);
+    if (input.ownerId) {
+      const membership = await ctx.db.membership.findFirst({
+        where: { organizationId: card.organizationId, userId: input.ownerId, status: "ACTIVE" },
+        select: { id: true },
+      });
+      if (!membership || !(await canUserReadBoard(ctx.db, input.ownerId, card.boardId))) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "That person doesn't have access to this board." });
+      }
+    }
+    const { assigned, changed } = await setCardOwner(ctx.db, {
+      organizationId: card.organizationId,
+      actorId: ctx.userId,
+      cardId: input.cardId,
+      ownerId: input.ownerId,
+    });
+    if (assigned && input.ownerId) {
+      await notifyCardAssigned(ctx.db, { cardId: input.cardId, assigneeId: input.ownerId, actorId: ctx.userId });
+      await runEventAutomations(ctx.db, {
+        trigger: "CARD_ASSIGNED",
+        organizationId: card.organizationId,
+        boardId: card.boardId,
+        cardId: input.cardId,
+        actorId: ctx.userId,
+      });
+    }
+    return { success: true, changed };
   }),
 
   setLabels: protectedProcedure.input(setCardLabelsSchema).mutation(async ({ ctx, input }) => {

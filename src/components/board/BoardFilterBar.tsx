@@ -7,14 +7,19 @@ import type { CardTypeOption, LabelOption, MemberOption } from "./types";
 
 export type BoardFilters = {
   assigneeId: string;
+  /// Owner's user id, NO_OWNER for tasks without one, "" for any.
+  ownerId: string;
   cardTypeId: string;
   priority: string;
   labelId: string;
   blockedOnly: boolean;
 };
 
+export const NO_OWNER = "__none__";
+
 export const EMPTY_BOARD_FILTERS: BoardFilters = {
   assigneeId: "",
+  ownerId: "",
   cardTypeId: "",
   priority: "",
   labelId: "",
@@ -22,7 +27,7 @@ export const EMPTY_BOARD_FILTERS: BoardFilters = {
 };
 
 export function hasActiveFilters(filters: BoardFilters): boolean {
-  return !!filters.assigneeId || !!filters.cardTypeId || !!filters.priority || !!filters.labelId || filters.blockedOnly;
+  return !!filters.assigneeId || !!filters.ownerId || !!filters.cardTypeId || !!filters.priority || !!filters.labelId || filters.blockedOnly;
 }
 
 export function BoardFilterBar({
@@ -48,6 +53,21 @@ export function BoardFilterBar({
         className="w-auto"
       >
         <option value="">All assignees</option>
+        {members.map((m) => (
+          <option key={m.userId} value={m.userId}>
+            {m.fullName ?? m.email}
+          </option>
+        ))}
+      </Select>
+
+      <Select
+        value={filters.ownerId}
+        onChange={(e) => onChange({ ...filters, ownerId: e.target.value })}
+        className="w-auto"
+        aria-label="Filter by owner"
+      >
+        <option value="">Any owner</option>
+        <option value={NO_OWNER}>No owner</option>
         {members.map((m) => (
           <option key={m.userId} value={m.userId}>
             {m.fullName ?? m.email}
@@ -115,4 +135,11 @@ export function BoardFilterBar({
       )}
     </div>
   );
+}
+
+/// Whether a card passes the owner filter.
+export function matchesOwner(card: { owner: { id: string } | null }, ownerId: string): boolean {
+  if (!ownerId) return true;
+  if (ownerId === NO_OWNER) return !card.owner;
+  return card.owner?.id === ownerId;
 }

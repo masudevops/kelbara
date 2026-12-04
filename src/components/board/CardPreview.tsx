@@ -5,7 +5,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { Flag, ListChecks, MessageSquare, Ban, Layers, Calendar, BadgeCheck, Hourglass, Paperclip, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isCardOverdue } from "@/lib/dates";
-import { assigneeId, assigneeName, assigneeInitial } from "./assignees";
+import { assigneeId, assigneeName, assigneeInitial, ownerFirst } from "./assignees";
 import type { BoardCard } from "./types";
 import { PRIORITY_META } from "./types";
 import { CardQuickActions, type QuickAction } from "./CardQuickActions";
@@ -221,13 +221,14 @@ export function CardPreview({
 
         {card.assignees.length > 0 && (
           <div className="flex shrink-0 items-center">
-            {card.assignees.slice(0, MAX_VISIBLE_ASSIGNEES).map((a, i) => (
+            {ownerFirst(card).slice(0, MAX_VISIBLE_ASSIGNEES).map((a, i) => (
               <span
                 key={assigneeId(a)}
-                title={assigneeName(a)}
+                title={card.owner && a.user?.id === card.owner.id ? `Owner: ${assigneeName(a)}` : assigneeName(a)}
                 style={{ marginLeft: i === 0 ? 0 : "-6px", zIndex: MAX_VISIBLE_ASSIGNEES - i }}
                 className={cn(
                   "relative flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium ring-2 ring-surface",
+                  card.owner && a.user?.id === card.owner.id && "ring-[#D98324] dark:ring-[#F0A848]",
                   a.user
                     ? "bg-accent text-white dark:text-[#0B1F2E]"
                     : "border border-dashed border-ink-muted bg-surface text-ink-muted",
@@ -238,7 +239,7 @@ export function CardPreview({
             ))}
             {card.assignees.length > MAX_VISIBLE_ASSIGNEES && (
               <span
-                title={card.assignees
+                title={ownerFirst(card)
                   .slice(MAX_VISIBLE_ASSIGNEES)
                   .map((a) => assigneeName(a))
                   .join(", ")}

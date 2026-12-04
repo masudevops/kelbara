@@ -241,15 +241,21 @@ const BACKFILLS_DIR = path.join(REPO_ROOT, "prisma", "backfills");
 
 /// Backfills that may run non-interactively. Approval is additionally bound
 /// to the files' checksum, so an edited backfill needs a new approval.
-export const NONINTERACTIVE_SQL_BACKFILLS = new Set(["2026-12-board-ids", "2026-12-task-keys"]);
+export const NONINTERACTIVE_SQL_BACKFILLS = new Set(["2026-12-board-ids", "2026-12-task-keys", "2026-12-card-owners"]);
+
+/// Backfills that only call reviewed helper functions: the exact statements.
+const FUNCTION_BACKFILLS: Record<string, string[]> = {
+  "2026-12-task-keys": ["select public.kelbara_assign_board_prefixes()", "select public.kelbara_number_existing_cards()"],
+  "2026-12-card-owners": ["select public.kelbara_backfill_card_owners()"],
+};
 
 /// Each reviewed backfill's allowed statement shape.
 export function assertBackfillShape(name: string, sql: string) {
-  if (name === "2026-12-task-keys") {
+  const allowed = FUNCTION_BACKFILLS[name];
+  if (allowed) {
     const statements = splitSqlStatements(sql).map((x) => x.replace(/\s+/g, " ").toLowerCase());
-    const allowed = ["select public.kelbara_assign_board_prefixes()", "select public.kelbara_number_existing_cards()"];
     if (statements.length !== allowed.length || statements.some((x, i) => x !== allowed[i])) {
-      throw new EnvGuardError("Backfill 2026-12-task-keys differs from the reviewed statements.");
+      throw new EnvGuardError(`Backfill ${name} differs from the reviewed statements.`);
     }
     return;
   }
