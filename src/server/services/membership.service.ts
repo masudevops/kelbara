@@ -33,14 +33,26 @@ export async function updateMemberRole(
 ) {
   await assertAdmin(db, params.organizationId, params.actorId);
 
+  // The target must belong to the workspace the caller is admin of, for
+  // every role change. (Before, a promotion to ADMIN skipped this check, so
+  // an admin of one workspace could promote memberships in another
+  // workspace they merely belonged to.)
+  const target = await db.membership.findUnique({ where: { id: params.membershipId } });
+  if (!target || target.organizationId !== params.organizationId) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
   if (params.role !== "ADMIN") {
     await assertNotLastAdmin(db, params.organizationId, params.membershipId);
   }
 
-  const membership = await db.membership.update({
-    where: { id: params.membershipId },
+  const { count } = await db.membership.updateMany({
+    where: { id: params.membershipId, organizationId: params.organizationId },
     data: { role: params.role },
   });
+  if (count !== 1) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  const membership = { ...target, role: params.role };
 
   await writeAuditLog(db, {
     organizationId: params.organizationId,
