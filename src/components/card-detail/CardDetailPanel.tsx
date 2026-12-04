@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Trash2, Layers, CheckCircle2, Circle, Paperclip, History } from "lucide-react";
+import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Trash2, Layers, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -194,6 +194,19 @@ export function CardDetailPanel({
     },
     onSettled: invalidateCard,
   });
+  // Sign-off workflow (Epic 16). Server enforces who may do what (admins
+  // name the approver, only the approver signs off); the UI just hides
+  // controls the viewer can't use.
+  const setApprover = trpc.card.setApprover.useMutation({
+    onMutate: (input) => patchCachedCard((c) => ({ ...c, approverId: input.approverId, approvedAt: null })),
+    onError: (_err, _input, context) => restoreCachedCard(context),
+    onSettled: invalidateCard,
+  });
+  const approve = trpc.card.approve.useMutation({
+    onMutate: (input) => patchCachedCard((c) => ({ ...c, approvedAt: input.approved ? new Date() : null })),
+    onError: (_err, _input, context) => restoreCachedCard(context),
+    onSettled: invalidateCard,
+  });
   const deleteCard = trpc.card.delete.useMutation({
     onSuccess: () => {
       onChanged();
@@ -341,6 +354,7 @@ export function CardDetailPanel({
   }
 
   const isAdmin = members.find((m) => m.userId === me?.id)?.role === "ADMIN";
+  const approverMember = members.find((m) => m.userId === card.approverId);
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/20" onClick={onClose}>
@@ -624,6 +638,60 @@ export function CardDetailPanel({
                   </button>
                 )}
               </div>
+            )}
+          </div>
+
+          {/* Sign-off */}
+          <div>
+            <Label className="flex items-center gap-1.5">
+              <BadgeCheck className="h-3.5 w-3.5" />
+              Sign-off
+            </Label>
+            {isAdmin ? (
+              <Select
+                value={card.approverId ?? ""}
+                onChange={(e) => setApprover.mutate({ cardId, approverId: e.target.value || null })}
+                aria-label="Approver"
+              >
+                <option value="">No approver</option>
+                {members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {memberLabel(m)}
+                  </option>
+                ))}
+              </Select>
+            ) : (
+              <p className="text-sm text-[#14242E] dark:text-[#E7EEF0]">
+                {approverMember ? memberLabel(approverMember) : "No approver"}
+              </p>
+            )}
+            {card.approverId && (
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    "text-sm",
+                    card.approvedAt ? "text-[#0F7A5C] dark:text-[#3FBF95]" : "text-[#6554C0] dark:text-[#8777D9]",
+                  )}
+                >
+                  {card.approvedAt
+                    ? `Signed off ${timeAgo(new Date(card.approvedAt))}`
+                    : `Awaiting sign-off${approverMember ? ` from ${memberLabel(approverMember)}` : ""}`}
+                </span>
+                {me?.id === card.approverId && (
+                  <Button
+                    size="sm"
+                    variant={card.approvedAt ? "secondary" : "primary"}
+                    onClick={() => approve.mutate({ cardId, approved: !card.approvedAt })}
+                  >
+                    {card.approvedAt ? "Revoke sign-off" : "Sign off"}
+                  </Button>
+                )}
+              </div>
+            )}
+            {(setApprover.error || approve.error) && (
+              <p role="alert" className="mt-1 text-xs text-[#C1440E] dark:text-[#E8703A]">
+                {(setApprover.error ?? approve.error)?.message}
+              </p>
             )}
           </div>
 

@@ -24,6 +24,9 @@ export type BoardCard = {
   checklistItems: { id: string; text: string; isDone: boolean }[];
   _count: { comments: number };
   parent: { id: string; title: string } | null;
+  // Sign-off workflow (Epic 16).
+  approverId: string | null;
+  approvedAt: Date | null;
   children: { id: string; title: string; isBlocked: boolean; column: { isDoneColumn: boolean } }[];
 };
 
@@ -32,6 +35,7 @@ export type BoardColumn = {
   name: string;
   isDoneColumn: boolean;
   isBlockedColumn: boolean;
+  requiresApproval: boolean;
   position: string;
   cards: BoardCard[];
 };

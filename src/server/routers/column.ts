@@ -12,6 +12,7 @@ import {
   reorderColumn,
   deleteColumn,
 } from "../services/column.service";
+import { assertAdmin } from "../permissions";
 
 export const columnRouter = router({
   create: protectedProcedure.input(createColumnSchema).mutation(async ({ ctx, input }) => {
@@ -33,6 +34,11 @@ export const columnRouter = router({
     if (!column) {
       throw new TRPCError({ code: "NOT_FOUND" });
     }
+    // The sign-off gate (Epic 16) is only meaningful if a member can't
+    // just switch it off to get a card through.
+    if (input.requiresApproval !== undefined) {
+      await assertAdmin(ctx.db, column.organizationId, ctx.userId);
+    }
 
     return updateColumn(ctx.db, {
       organizationId: column.organizationId,
@@ -41,6 +47,7 @@ export const columnRouter = router({
       name: input.name,
       isDoneColumn: input.isDoneColumn,
       isBlockedColumn: input.isBlockedColumn,
+      requiresApproval: input.requiresApproval,
     });
   }),
 

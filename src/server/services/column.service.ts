@@ -40,6 +40,7 @@ export async function updateColumn(
     name?: string;
     isDoneColumn?: boolean;
     isBlockedColumn?: boolean;
+    requiresApproval?: boolean;
   },
 ) {
   const column = await db.column.update({
@@ -48,6 +49,7 @@ export async function updateColumn(
       name: params.name,
       isDoneColumn: params.isDoneColumn,
       isBlockedColumn: params.isBlockedColumn,
+      requiresApproval: params.requiresApproval,
     },
   });
 

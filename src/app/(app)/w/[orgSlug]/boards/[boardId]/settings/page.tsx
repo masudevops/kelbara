@@ -36,7 +36,7 @@ export default async function BoardSettingsPage({
           <SaveAsTemplateButton organizationId={organization.id} boardId={boardId} boardName={board.name} />
         }
       />
-      <ColumnsManager boardId={boardId} initialColumns={board.columns} />
+      <ColumnsManager boardId={boardId} initialColumns={board.columns} isAdmin={role === "ADMIN"} />
 
       <div className="mt-10">
         <CardTypesManager

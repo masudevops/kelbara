@@ -3,6 +3,22 @@ import { TRPCError } from "@trpc/server";
 import { generateKeyBetween } from "fractional-indexing";
 import { writeAuditLog } from "./audit.service";
 
+/// Sign-off gate (Epic 16): a card can only enter a requiresApproval
+/// column once its named approver has signed off. Lives here, not in the
+/// router, so every path that places a card in a column — drag-and-drop,
+/// "+ Add card", automations — is bound by it.
+function assertCanEnterColumn(
+  card: { approvedAt: Date | null } | null,
+  column: { name: string; requiresApproval: boolean },
+) {
+  if (column.requiresApproval && !card?.approvedAt) {
+    throw new TRPCError({
+      code: "PRECONDITION_FAILED",
+      message: `Cards need sign-off before they can go into "${column.name}".`,
+    });
+  }
+}
+
 export async function createCard(
   db: Prisma.TransactionClient,
   params: {
@@ -19,6 +35,8 @@ export async function createCard(
     db.column.findUniqueOrThrow({ where: { id: params.columnId } }),
     db.card.findFirst({ where: { columnId: params.columnId }, orderBy: { position: "desc" } }),
   ]);
+  // A brand-new card has no approval yet.
+  assertCanEnterColumn(null, column);
 
   const card = await db.card.create({
     data: {
@@ -123,6 +141,8 @@ export async function moveCard(
   ]);
 
   const changingColumn = card.columnId !== params.columnId;
+  // Reordering within the gated column is fine; entering it isn't.
+  if (changingColumn) assertCanEnterColumn(card, targetColumn);
   let isBlocked = card.isBlocked;
   if (changingColumn) {
     if (targetColumn.isBlockedColumn) {
@@ -312,4 +332,62 @@ export async function setCardAssignees(
   });
 
   return { addedUserIds };
+}
+
+/// Names (or clears) the card's approver. Any change resets an existing
+/// sign-off — an approval belongs to the person who gave it. Returns
+/// whether a new approver was set, so the router can notify them.
+export async function setCardApprover(
+  db: Prisma.TransactionClient,
+  params: { organizationId: string; actorId: string; cardId: string; approverId: string | null },
+) {
+  const card = await db.card.findUniqueOrThrow({ where: { id: params.cardId } });
+  if (card.approverId === params.approverId) return { card, changed: false };
+
+  const updated = await db.card.update({
+    where: { id: params.cardId },
+    data: { approverId: params.approverId, approvedAt: null },
+  });
+
+  await writeAuditLog(db, {
+    organizationId: params.organizationId,
+    actorId: params.actorId,
+    action: "CARD_APPROVER_SET",
+    entityType: "card",
+    entityId: updated.id,
+    cardId: updated.id,
+    metadata: { approverId: params.approverId },
+  });
+
+  return { card: updated, changed: true };
+}
+
+/// Signs off (or revokes sign-off on) a card. Only the named approver
+/// may do this. Revoking doesn't move a card back out of a gated column
+/// it's already in — it just means it can't re-enter one.
+export async function setCardApproval(
+  db: Prisma.TransactionClient,
+  params: { organizationId: string; actorId: string; cardId: string; approved: boolean },
+) {
+  const card = await db.card.findUniqueOrThrow({ where: { id: params.cardId } });
+  if (!card.approverId || card.approverId !== params.actorId) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Only this card's approver can sign it off." });
+  }
+  if (Boolean(card.approvedAt) === params.approved) return { card, changed: false };
+
+  const updated = await db.card.update({
+    where: { id: params.cardId },
+    data: { approvedAt: params.approved ? new Date() : null },
+  });
+
+  await writeAuditLog(db, {
+    organizationId: params.organizationId,
+    actorId: params.actorId,
+    action: params.approved ? "CARD_APPROVED" : "CARD_APPROVAL_REVOKED",
+    entityType: "card",
+    entityId: updated.id,
+    cardId: updated.id,
+  });
+
+  return { card: updated, changed: true };
 }

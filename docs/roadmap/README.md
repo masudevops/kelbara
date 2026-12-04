@@ -37,6 +37,7 @@ status as stories land; don't let this drift out of sync with reality.
 | 13 | [Optimistic UI](./13-optimistic-ui.md) | No | Low |
 | 14 | [CSV export](./14-csv-export.md) | No | Very low |
 | 15 | [Due-date reminders](./15-due-reminders.md) | Additive (2 enum values) + SQL function | Medium |
+| 16 | [Sign-off workflow](./16-signoff-workflow.md) | Additive (enum values + FK/index) | Medium |
 
 Ordered by risk/value, not strict priority — 1 and 2 are safe enough to do
 back-to-back before checking in; 5–7 each touch enough surface area that
