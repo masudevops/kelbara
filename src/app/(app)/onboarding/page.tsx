@@ -4,11 +4,17 @@ import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { CreateOrgForm } from "./CreateOrgForm";
 import { PendingInvites } from "./PendingInvites";
 
-export default async function OnboardingPage() {
+export default async function OnboardingPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ new?: string }>;
+}) {
   const caller = await requireServerCaller();
   const orgs = await caller.organization.listMine();
+  // `?new=1` (sidebar → New workspace) lets an existing member create another.
+  const creatingAnother = (await searchParams).new === "1";
 
-  if (orgs.length > 0) {
+  if (orgs.length > 0 && !creatingAnother) {
     redirect(`/w/${orgs[0].slug}`);
   }
 

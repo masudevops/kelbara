@@ -89,7 +89,7 @@ DB-touching step below runs **locally only** until explicitly approved.
 | 1 | Stabilization | `fix/core-stability` | S1 cycle fix (any depth), S2 archive/restore + admin-only permanent delete | None; cron SQL functions changed | ✅ released: PR #14 (`10a36af`); SQL functions applied to production 2026-12-04 |
 | 2 | PR 1 Dashboard | `feat/phase1-dashboard` | 1.2 | None | ✅ released: PR #15 (`382c7a5`) |
 | 3 | PR 2 Board UX | `feat/phase1-board-ux` | 1.4, 1.5, 1.5a, 1.6 | None | ✅ released: PR #17 (`4d4bbce`) |
-| 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | ⬜ |
+| 4 | PR 3 Sidebar | `feat/phase1-sidebar` | 1.3, prefs keyed by `userId + orgId` | None | 🔄 PR open (N1) |
 | 5 | PR 4 Task panel | `feat/phase1-task-panel` | 1.7 | None | ⬜ |
 | 6 | Migration batch (design → approval → local → prod) | `feat/schema-batch-1` | M1–M8 below | Additive | ⬜ design |
 
@@ -355,6 +355,19 @@ dark mode, especially "Medium" (older issue, logged for 5.x
 accessibility). Closing a card panel opened via `?card=` leaves the
 parameter in the URL (older behaviour).
 
+### N1 — PR 3 Sidebar & navigation (`feat/phase1-sidebar`)
+
+See 1.3. `board.list` now includes each board's columns (id, name, flags)
+for quick-create; `/onboarding?new=1` lets existing members create another
+workspace. The QA smoke's workspace guard now reads the switcher's
+accessible name, and the smoke reports login rate limiting clearly.
+Browser-verified: recent ordering, pin, switcher, quick-create task,
+collapse persisting across reloads, keyboard-focus tooltip and expand,
+dark mode, phone drawer, 0 console errors.
+
+Known: pinned and recent boards are per device (localStorage). Server-side
+favourites would be a later additive table.
+
 ### S3 / M8 — Board-level access control (design only — not implemented)
 
 - `Board.visibility` enum `WORKSPACE` (default; **every existing board**,
@@ -417,7 +430,7 @@ DB = database impact (None / Additive migration / Data backfill).
 | 1.1 | Preserve visual identity | ✅ tokens, blueprint grid, Plex Mono metadata | Reuse tokens; no new palette | — | None | ongoing |
 | 1.2 | Org dashboard redesign | 🟡 per-board open/blocked/overdue only | Header + summary strip (Total/Open/Completed/Blocked/Overdue), board overview w/ completion %, upcoming deadlines, needs attention (overdue/blocked/unassigned/awaiting sign-off), recent activity from AuditLog. Aggregate in SQL (`groupBy`/`count`), not JS. "In progress" waits on 1.5b | — | None | ⬜ |
 | 1.2b | "In progress" metric | ❌ no column semantics beyond done/blocked/sign-off | Nullable `Column.statusCategory` enum (TODO/IN_PROGRESS/REVIEW/DONE) set by templates and editable in column settings; existing boards stay null (counted as Open) unless an explicit backfill is approved | 3.1 | Additive migration (+ optional backfill) | ⏸ |
-| 1.3 | Sidebar & navigation | 🟡 5 nav items, search, bell, mobile drawer | Collapsible (icon rail), board quick list, recent boards, pinned boards. Recent/pinned in localStorage for v1 (per-device) — server-side favourites is a later additive table | — | None (v1) | ⬜ |
+| 1.3 | Sidebar & navigation | ✅ | Collapsible icon rail (per-user pref) with accessible tooltips (aria-label + hover/focus tooltip); workspace switcher (all workspaces + New workspace via `/onboarding?new=1`); quick create (task via the shared dialog, board); My Work open-task count; pinned + recent boards per user and workspace (localStorage, v1 per device); clear `aria-current` states; mobile drawer with everything | — | None (v1) | ✅ N1 |
 | 1.4 | Board header | ✅ | Shared `BoardHeader` on all five board pages: name, description, view tabs with current state (Board · Backlog · Calendar · Timeline; List waits for 2.1), settings menu → settings sections (columns, card types, custom fields, automations, archived), primary New task (board-scoped dashboard dialog) | — | None | ✅ B1 |
 | 1.5 | Kanban improvements | ✅ | 280px columns; header stays visible while the card list scrolls (`max-h` + inner scroll, sm+); name truncation + tooltip; collapsible columns (still drop targets); empty-column states (incl. filtered / sign-off); compact density toggle. Prefs per user (`src/lib/prefs.ts`): collapse per board, density per workspace | 1.4 | None | ✅ B1 |
 | 1.5a | Progress bar accuracy (A2) | ✅ | Done segments green, open segments alternating neutral, label "N of M done · P%" (or "no Done column") | — | None | ✅ B1 |

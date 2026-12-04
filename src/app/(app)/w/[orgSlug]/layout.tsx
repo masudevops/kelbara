@@ -19,7 +19,7 @@ export default async function WorkspaceLayout({
         organizationId={organization.id}
         organizationName={organization.name}
         orgSlug={orgSlug}
-        currentUser={{ email: me.email, fullName: me.fullName }}
+        currentUser={{ id: me.id, email: me.email, fullName: me.fullName }}
       />
       <main className="flex flex-1 flex-col overflow-x-hidden">{children}</main>
     </div>

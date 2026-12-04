@@ -13,6 +13,13 @@ export const boardRouter = router({
   list: protectedProcedure.input(listBoardsSchema).query(({ ctx, input }) =>
     ctx.db.board.findMany({
       where: { organizationId: input.organizationId, archivedAt: null },
+      // Columns let the sidebar's quick "New task" offer a starting column.
+      include: {
+        columns: {
+          select: { id: true, name: true, isDoneColumn: true, requiresApproval: true },
+          orderBy: { position: "asc" },
+        },
+      },
       orderBy: { createdAt: "desc" },
     }),
   ),
