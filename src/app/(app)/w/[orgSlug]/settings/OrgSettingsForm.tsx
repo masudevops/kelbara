@@ -34,11 +34,11 @@ export function OrgSettingsForm({
   if (!isAdmin) {
     return (
       <div>
-        <label className="mb-1 block text-xs font-medium text-[#55707D] dark:text-[#8FA8B3]">
+        <label className="mb-1 block text-xs font-medium text-ink-muted">
           Workspace name
         </label>
         <Input value={initialName} disabled className="opacity-60" />
-        <p className="mt-2 text-sm text-[#55707D] dark:text-[#8FA8B3]">
+        <p className="mt-2 text-sm text-ink-muted">
           Only workspace admins can rename this workspace.
         </p>
       </div>
@@ -55,7 +55,7 @@ export function OrgSettingsForm({
       className="space-y-4"
     >
       <div>
-        <label className="mb-1 block text-xs font-medium text-[#55707D] dark:text-[#8FA8B3]">
+        <label className="mb-1 block text-xs font-medium text-ink-muted">
           Workspace name
         </label>
         <Input
@@ -66,15 +66,15 @@ export function OrgSettingsForm({
           minLength={2}
           maxLength={80}
         />
-        <p className="mt-1 text-xs text-[#55707D] dark:text-[#8FA8B3]">
+        <p className="mt-1 text-xs text-ink-muted">
           The URL (/w/{orgSlug}) doesn&apos;t change when you rename the workspace.
         </p>
       </div>
       {updateOrg.error && (
-        <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{updateOrg.error.message}</p>
+        <p className="text-sm text-danger">{updateOrg.error.message}</p>
       )}
       {saved && !updateOrg.isPending && (
-        <p className="text-sm text-[#0F7A5C] dark:text-[#3FBF95]">Saved.</p>
+        <p className="text-sm text-success">Saved.</p>
       )}
       <Button
         type="submit"

@@ -53,21 +53,21 @@ export function CardTypesManager({
 
   return (
     <div>
-      <h2 className="mb-1 text-sm font-semibold text-[#14242E] dark:text-[#E7EEF0]">
+      <h2 className="mb-1 text-sm font-semibold text-ink">
         Card types
       </h2>
-      <p className="mb-3 text-sm text-[#55707D] dark:text-[#8FA8B3]">
+      <p className="mb-3 text-sm text-ink-muted">
         Only used on this board — other boards in this workspace have their own.
       </p>
 
-      <ul className="divide-y divide-[#D3DBD8] rounded-md border border-[#D3DBD8] dark:divide-[#23414F] dark:border-[#23414F]">
+      <ul className="divide-y divide-line rounded-md border border-line">
         {cardTypes?.map((type) => (
           <li key={type.id} className="flex items-center gap-3 px-4 py-3">
             <input
               type="color"
               value={type.color}
               onChange={(e) => updateCardType.mutate({ cardTypeId: type.id, color: e.target.value })}
-              className="h-6 w-6 shrink-0 cursor-pointer rounded border border-[#D3DBD8] bg-transparent dark:border-[#23414F]"
+              className="h-6 w-6 shrink-0 cursor-pointer rounded border border-line bg-transparent"
               aria-label={`${type.name} color`}
             />
 
@@ -92,7 +92,7 @@ export function CardTypesManager({
             ) : (
               <button
                 type="button"
-                className="flex-1 text-left text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]"
+                className="flex-1 text-left text-sm font-medium text-ink"
                 onClick={() => {
                   setEditingId(type.id);
                   setEditingName(type.name);
@@ -110,20 +110,20 @@ export function CardTypesManager({
                 }
               }}
               aria-label="Delete card type"
-              className="text-[#55707D] hover:text-[#C1440E] dark:text-[#8FA8B3] dark:hover:text-[#E8703A]"
+              className="text-ink-muted hover:text-danger"
             >
               <Trash2 className="h-4 w-4" />
             </button>
           </li>
         ))}
         {cardTypes?.length === 0 && (
-          <li className="px-4 py-3 text-sm text-[#55707D] dark:text-[#8FA8B3]">
+          <li className="px-4 py-3 text-sm text-ink-muted">
             No card types yet.
           </li>
         )}
       </ul>
       {(createCardType.error || updateCardType.error || deleteCardType.error) && (
-        <p className="mt-2 text-sm text-[#C1440E] dark:text-[#E8703A]">
+        <p className="mt-2 text-sm text-danger">
           {(createCardType.error ?? updateCardType.error ?? deleteCardType.error)?.message}
         </p>
       )}
@@ -140,7 +140,7 @@ export function CardTypesManager({
           type="color"
           value={newColor}
           onChange={(e) => setNewColor(e.target.value)}
-          className="h-9 w-9 shrink-0 cursor-pointer rounded border border-[#D3DBD8] bg-transparent dark:border-[#23414F]"
+          className="h-9 w-9 shrink-0 cursor-pointer rounded border border-line bg-transparent"
           aria-label="New card type color"
         />
         <Input

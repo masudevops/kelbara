@@ -10,7 +10,7 @@ export default function NotFound() {
       actions={
         <Link
           href="/"
-          className="rounded-md bg-[#1D5C8A] px-3 py-2 text-sm font-medium text-white hover:bg-[#123F5C] dark:bg-[#5FB4E0] dark:text-[#0B1F2E] dark:hover:bg-[#8FCBEA]"
+          className="rounded-md bg-accent px-3 py-2 text-sm font-medium text-white hover:bg-accent-strong dark:text-[#0B1F2E]"
         >
           Go home
         </Link>

@@ -106,7 +106,7 @@ export function BacklogView({
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <SlidersHorizontal className="h-4 w-4 shrink-0 text-[#55707D] dark:text-[#8FA8B3]" />
+        <SlidersHorizontal className="h-4 w-4 shrink-0 text-ink-muted" />
         <Select
           value={assigneeFilter}
           onChange={(e) => setAssigneeFilter(e.target.value)}
@@ -142,13 +142,13 @@ export function BacklogView({
           ))}
         </Select>
 
-        <label className="flex items-center gap-1.5 text-sm text-[#14242E] dark:text-[#E7EEF0]">
+        <label className="flex items-center gap-1.5 text-sm text-ink">
           <Checkbox checked={blockedOnly} onChange={(e) => setBlockedOnly(e.target.checked)} />
           Blocked only
         </label>
 
         <div className="ml-auto flex items-center gap-1.5">
-          <ArrowUpDown className="h-4 w-4 text-[#55707D] dark:text-[#8FA8B3]" />
+          <ArrowUpDown className="h-4 w-4 text-ink-muted" />
           <Select
             value={sortKey}
             onChange={(e) => setSortKey(e.target.value as SortKey)}
@@ -170,16 +170,16 @@ export function BacklogView({
         </div>
       </div>
       {exportError && (
-        <p role="alert" className="mb-3 text-sm text-[#C1440E] dark:text-[#E8703A]">
+        <p role="alert" className="mb-3 text-sm text-danger">
           {exportError}
         </p>
       )}
 
       <div className="relative">
-        <div className="thin-scrollbar overflow-x-auto rounded-md border border-[#D3DBD8] dark:border-[#23414F]">
+        <div className="thin-scrollbar overflow-x-auto rounded-md border border-line">
         <table className="w-full min-w-[640px] text-sm">
           <thead>
-            <tr className="border-b border-[#D3DBD8] bg-[#EEF2F0] text-left text-xs text-[#55707D] dark:border-[#23414F] dark:bg-[#0B1F2E] dark:text-[#8FA8B3]">
+            <tr className="border-b border-line bg-subtle text-left text-xs text-ink-muted">
               <th className="px-3 py-2 font-medium">Title</th>
               <th className="px-3 py-2 font-medium">Type</th>
               <th className="px-3 py-2 font-medium">Priority</th>
@@ -193,14 +193,14 @@ export function BacklogView({
               <tr
                 key={card.id}
                 onClick={() => setOpenCardId(card.id)}
-                className="cursor-pointer border-b border-[#D3DBD8] last:border-0 hover:bg-[#EEF2F0] dark:border-[#23414F] dark:hover:bg-[#0B1F2E]"
+                className="cursor-pointer border-b border-line last:border-0 hover:bg-subtle"
               >
-                <td className="px-3 py-2 font-medium text-[#14242E] dark:text-[#E7EEF0]">
+                <td className="px-3 py-2 font-medium text-ink">
                   {card.title}
                 </td>
                 <td className="px-3 py-2">
                   {card.cardType ? (
-                    <span className="flex items-center gap-1.5 text-[#55707D] dark:text-[#8FA8B3]">
+                    <span className="flex items-center gap-1.5 text-ink-muted">
                       <span
                         className="h-1.5 w-1.5 shrink-0 rounded-full"
                         style={{ backgroundColor: card.cardType.color }}
@@ -208,7 +208,7 @@ export function BacklogView({
                       {card.cardType.name}
                     </span>
                   ) : (
-                    <span className="text-[#55707D] dark:text-[#8FA8B3]">—</span>
+                    <span className="text-ink-muted">—</span>
                   )}
                 </td>
                 <td className="px-3 py-2">
@@ -216,12 +216,12 @@ export function BacklogView({
                     {PRIORITY_META[card.priority].label}
                   </Badge>
                 </td>
-                <td className="px-3 py-2 text-[#55707D] dark:text-[#8FA8B3]">
+                <td className="px-3 py-2 text-ink-muted">
                   {card.assignees.length > 0
                     ? card.assignees.map((a) => assigneeName(a)).join(", ")
                     : "Unassigned"}
                 </td>
-                <td className="px-3 py-2 text-[#55707D] dark:text-[#8FA8B3]">
+                <td className="px-3 py-2 text-ink-muted">
                   {card.dueDate ? new Date(card.dueDate).toLocaleDateString() : "—"}
                 </td>
                 <td className="px-3 py-2">
@@ -236,7 +236,7 @@ export function BacklogView({
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="px-3 py-6 text-center text-[#55707D] dark:text-[#8FA8B3]">
+                <td colSpan={6} className="px-3 py-6 text-center text-ink-muted">
                   No cards match these filters.
                 </td>
               </tr>
@@ -248,7 +248,7 @@ export function BacklogView({
             screens, where the table's min-width forces horizontal
             scroll but the columns just end abruptly with no other
             affordance that there's more off-screen. */}
-        <div className="pointer-events-none absolute top-0 right-0 bottom-0 w-8 rounded-r-md bg-gradient-to-l from-[#F5F7F4] to-transparent sm:hidden dark:from-[#0B1F2E]" />
+        <div className="pointer-events-none absolute top-0 right-0 bottom-0 w-8 rounded-r-md bg-gradient-to-l from-canvas to-transparent sm:hidden" />
       </div>
 
       {openCardId && (

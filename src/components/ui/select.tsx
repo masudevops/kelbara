@@ -7,14 +7,14 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
     <div className="relative">
       <select
         className={cn(
-          "w-full appearance-none rounded-md border border-[#D3DBD8] bg-white py-2 pr-8 pl-3 text-sm text-[#14242E] focus:ring-2 focus:ring-[#1D5C8A] focus:outline-none dark:border-[#23414F] dark:bg-[#0B1F2E] dark:text-[#E7EEF0]",
+          "w-full appearance-none rounded-md border border-line bg-white py-2 pr-8 pl-3 text-sm text-ink focus:ring-2 focus:ring-[#1D5C8A] focus:outline-none dark:bg-[#0B1F2E]",
           className,
         )}
         {...props}
       >
         {children}
       </select>
-      <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[#55707D] dark:text-[#8FA8B3]" />
+      <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ink-muted" />
     </div>
   );
 }

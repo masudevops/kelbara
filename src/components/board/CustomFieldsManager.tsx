@@ -208,7 +208,7 @@ function NewFieldForm({
       )}
       {type === "ROLLUP" && (
         <>
-          <span className="text-sm text-[#55707D] dark:text-[#8FA8B3]">Sum of</span>
+          <span className="text-sm text-ink-muted">Sum of</span>
           <Select
             value={rollupSourceFieldId}
             onChange={(e) => setRollupSourceFieldId(e.target.value)}
@@ -221,7 +221,7 @@ function NewFieldForm({
               </option>
             ))}
           </Select>
-          <span className="text-sm text-[#55707D] dark:text-[#8FA8B3]">across sub-tasks</span>
+          <span className="text-sm text-ink-muted">across sub-tasks</span>
         </>
       )}
       <Button
@@ -233,7 +233,7 @@ function NewFieldForm({
         Add field
       </Button>
       {createDefinition.error && (
-        <p className="w-full text-sm text-[#C1440E] dark:text-[#E8703A]">{createDefinition.error.message}</p>
+        <p className="w-full text-sm text-danger">{createDefinition.error.message}</p>
       )}
     </form>
   );
@@ -268,18 +268,18 @@ function CardTypeFields({ organizationId, cardType }: { organizationId: string; 
   });
 
   return (
-    <div className="rounded-md border border-[#D3DBD8] p-3 dark:border-[#23414F]">
+    <div className="rounded-md border border-line p-3">
       <div className="flex items-center gap-2">
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: cardType.color }} />
-        <h3 className="text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]">{cardType.name}</h3>
+        <h3 className="text-sm font-medium text-ink">{cardType.name}</h3>
       </div>
 
       {definitions && definitions.length > 0 && (
-        <ul className="mt-2 divide-y divide-[#D3DBD8] dark:divide-[#23414F]">
+        <ul className="mt-2 divide-y divide-line">
           {definitions.map((def) => (
             <li key={def.id} className="flex items-center gap-3 py-2 text-sm">
-              <span className="flex-1 text-[#14242E] dark:text-[#E7EEF0]">{def.name}</span>
-              <span className="text-xs text-[#55707D] dark:text-[#8FA8B3]">
+              <span className="flex-1 text-ink">{def.name}</span>
+              <span className="text-xs text-ink-muted">
                 {FIELD_TYPE_LABEL[def.fieldType as FieldType]}
                 {def.fieldType === "SELECT" &&
                   Array.isArray(def.options) &&
@@ -299,7 +299,7 @@ function CardTypeFields({ organizationId, cardType }: { organizationId: string; 
                   }
                 }}
                 aria-label={`Delete field ${def.name}`}
-                className="text-[#55707D] hover:text-[#C1440E] dark:text-[#8FA8B3] dark:hover:text-[#E8703A]"
+                className="text-ink-muted hover:text-danger"
               >
                 <Trash2 className="h-3.5 w-3.5" />
               </button>
@@ -308,7 +308,7 @@ function CardTypeFields({ organizationId, cardType }: { organizationId: string; 
         </ul>
       )}
       {definitions && definitions.length === 0 && (
-        <p className="mt-2 text-xs text-[#55707D] dark:text-[#8FA8B3]">No custom fields on this type yet.</p>
+        <p className="mt-2 text-xs text-ink-muted">No custom fields on this type yet.</p>
       )}
 
       <NewFieldForm
@@ -337,13 +337,13 @@ export function CustomFieldsManager({
 
   return (
     <div>
-      <h2 className="mb-1 text-sm font-semibold text-[#14242E] dark:text-[#E7EEF0]">Custom fields</h2>
-      <p className="mb-3 text-sm text-[#55707D] dark:text-[#8FA8B3]">
+      <h2 className="mb-1 text-sm font-semibold text-ink">Custom fields</h2>
+      <p className="mb-3 text-sm text-ink-muted">
         Defined per card type — a field added to one type doesn&apos;t show up on another.
       </p>
 
       {cardTypes.length === 0 ? (
-        <p className="text-sm text-[#55707D] dark:text-[#8FA8B3]">Add a card type first to define fields on it.</p>
+        <p className="text-sm text-ink-muted">Add a card type first to define fields on it.</p>
       ) : (
         <div className="space-y-3">
           {cardTypes.map((type) => (

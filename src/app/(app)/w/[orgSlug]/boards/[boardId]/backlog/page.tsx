@@ -34,7 +34,7 @@ export default async function BacklogPage({
         actions={
           <Link
             href={`/w/${orgSlug}/boards/${boardId}`}
-            className="flex items-center gap-1.5 rounded-md border border-[#D3DBD8] px-3 py-2 text-sm font-medium text-[#14242E] dark:border-[#23414F] dark:text-[#E7EEF0]"
+            className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
           >
             <ArrowLeft className="h-4 w-4" />
             Back to board

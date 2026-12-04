@@ -45,7 +45,7 @@ export function SaveAsTemplateButton({
 
   if (saved) {
     return (
-      <p className="text-sm text-[#0F7A5C] dark:text-[#3FBF95]">
+      <p className="text-sm text-success">
         Saved — it&apos;ll show up next time you create a board.
       </p>
     );
@@ -73,12 +73,12 @@ export function SaveAsTemplateButton({
       <button
         type="button"
         onClick={() => setOpen(false)}
-        className="text-sm text-[#55707D] hover:text-[#14242E] dark:text-[#8FA8B3] dark:hover:text-[#E7EEF0]"
+        className="text-sm text-ink-muted hover:text-ink"
       >
         Cancel
       </button>
       {saveTemplate.error && (
-        <p className="w-full text-sm text-[#C1440E] dark:text-[#E8703A]">
+        <p className="w-full text-sm text-danger">
           {saveTemplate.error.message}
         </p>
       )}

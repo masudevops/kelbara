@@ -56,7 +56,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {THEME_INIT_SCRIPT}
         </Script>
       </head>
-      <body className="flex min-h-full flex-col bg-[#F5F7F4] text-[#14242E] dark:bg-[#0B1F2E] dark:text-[#E7EEF0]">
+      <body className="flex min-h-full flex-col bg-canvas text-ink">
         <TRPCProvider>{children}</TRPCProvider>
       </body>
     </html>

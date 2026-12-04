@@ -12,6 +12,38 @@
   --animate-fade-up: fade-up 0.35s ease-out;
 }
 
+/* Semantic color tokens (Epic 18). Light values here; .dark overrides
+   below. Not `inline`, so utilities (text-ink, border-line, bg-accent/10)
+   reference the variable and switch with the theme on their own — one
+   class instead of a hardcoded light/dark hex pair on every element. */
+@theme {
+  --color-ink: #14242e; /* primary text */
+  --color-ink-muted: #55707d; /* secondary text, icons */
+  --color-line: #d3dbd8; /* borders, dividers */
+  --color-canvas: #f5f7f4; /* page background */
+  --color-surface: #ffffff; /* cards, panels */
+  --color-subtle: #eef2f0; /* hover/inset fills */
+  --color-accent: #1d5c8a;
+  --color-accent-strong: #123f5c;
+  --color-danger: #c1440e;
+  --color-success: #0f7a5c;
+  --color-violet: #6554c0;
+}
+
+.dark {
+  --color-ink: #e7eef0;
+  --color-ink-muted: #8fa8b3;
+  --color-line: #23414f;
+  --color-canvas: #0b1f2e;
+  --color-surface: #0f2a3d;
+  --color-subtle: #0b1f2e;
+  --color-accent: #5fb4e0;
+  --color-accent-strong: #8fcbea;
+  --color-danger: #e8703a;
+  --color-success: #3fbf95;
+  --color-violet: #8777d9;
+}
+
 @keyframes fade-up {
   from {
     opacity: 0;

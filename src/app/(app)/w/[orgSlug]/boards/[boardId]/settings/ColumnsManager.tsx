@@ -65,7 +65,7 @@ export function ColumnsManager({
 
   return (
     <div className="space-y-6">
-      <ul className="divide-y divide-[#D3DBD8] rounded-md border border-[#D3DBD8] dark:divide-[#23414F] dark:border-[#23414F]">
+      <ul className="divide-y divide-line rounded-md border border-line">
         {columns.map((column, i) => (
           <li key={column.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
             <div className="flex items-center gap-3">
@@ -74,7 +74,7 @@ export function ColumnsManager({
                   type="button"
                   onClick={() => moveColumn(i, -1)}
                   disabled={i === 0}
-                  className="text-[#55707D] hover:text-[#14242E] disabled:opacity-30 dark:text-[#8FA8B3] dark:hover:text-[#E7EEF0]"
+                  className="text-ink-muted hover:text-ink disabled:opacity-30"
                   aria-label="Move up"
                 >
                   <ChevronUp className="h-3.5 w-3.5" />
@@ -83,7 +83,7 @@ export function ColumnsManager({
                   type="button"
                   onClick={() => moveColumn(i, 1)}
                   disabled={i === columns.length - 1}
-                  className="text-[#55707D] hover:text-[#14242E] disabled:opacity-30 dark:text-[#8FA8B3] dark:hover:text-[#E7EEF0]"
+                  className="text-ink-muted hover:text-ink disabled:opacity-30"
                   aria-label="Move down"
                 >
                   <ChevronDown className="h-3.5 w-3.5" />
@@ -109,7 +109,7 @@ export function ColumnsManager({
               ) : (
                 <button
                   type="button"
-                  className="flex-1 text-left text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]"
+                  className="flex-1 text-left text-sm font-medium text-ink"
                   onClick={() => {
                     setEditingId(column.id);
                     setEditingName(column.name);
@@ -123,14 +123,14 @@ export function ColumnsManager({
                 type="button"
                 onClick={() => deleteColumn.mutate({ columnId: column.id })}
                 aria-label="Delete column"
-                className="shrink-0 text-[#55707D] hover:text-[#C1440E] sm:hidden dark:text-[#8FA8B3] dark:hover:text-[#E8703A]"
+                className="shrink-0 text-ink-muted hover:text-danger sm:hidden"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
             </div>
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-[26px] sm:ml-auto sm:pl-0">
-              <label className="flex items-center gap-1.5 text-xs text-[#55707D] dark:text-[#8FA8B3]">
+              <label className="flex items-center gap-1.5 text-xs text-ink-muted">
                 <Checkbox
                   checked={column.isBlockedColumn}
                   onChange={(e) =>
@@ -139,7 +139,7 @@ export function ColumnsManager({
                 />
                 Blocked column
               </label>
-              <label className="flex items-center gap-1.5 text-xs text-[#55707D] dark:text-[#8FA8B3]">
+              <label className="flex items-center gap-1.5 text-xs text-ink-muted">
                 <Checkbox
                   checked={column.isDoneColumn}
                   onChange={(e) =>
@@ -151,7 +151,7 @@ export function ColumnsManager({
               {/* Admin-only on the server too (Epic 16) — a member who
                   could switch the gate off could skip the sign-off. */}
               <label
-                className="flex items-center gap-1.5 text-xs text-[#55707D] dark:text-[#8FA8B3]"
+                className="flex items-center gap-1.5 text-xs text-ink-muted"
                 title={
                   isAdmin
                     ? "Cards can only enter this column once their approver has signed off"
@@ -172,7 +172,7 @@ export function ColumnsManager({
                 type="button"
                 onClick={() => deleteColumn.mutate({ columnId: column.id })}
                 aria-label="Delete column"
-                className="hidden shrink-0 text-[#55707D] hover:text-[#C1440E] sm:block dark:text-[#8FA8B3] dark:hover:text-[#E8703A]"
+                className="hidden shrink-0 text-ink-muted hover:text-danger sm:block"
               >
                 <Trash2 className="h-4 w-4" />
               </button>
@@ -181,7 +181,7 @@ export function ColumnsManager({
         ))}
       </ul>
       {deleteColumn.error && (
-        <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{deleteColumn.error.message}</p>
+        <p className="text-sm text-danger">{deleteColumn.error.message}</p>
       )}
 
       <form

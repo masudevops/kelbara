@@ -330,7 +330,7 @@ export function Board({
       {/* Desktop/tablet: filters + group-by inline, same as always. */}
       <div className="mb-3 hidden flex-wrap items-start justify-between gap-2 sm:flex">
         <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} />
-        <label className="flex shrink-0 items-center gap-1.5 text-sm text-[#55707D] dark:text-[#8FA8B3]">
+        <label className="flex shrink-0 items-center gap-1.5 text-sm text-ink-muted">
           Group by
           <Select
             value={groupBy}
@@ -352,12 +352,12 @@ export function Board({
         <button
           type="button"
           onClick={() => setMobileFiltersOpen(true)}
-          className="flex items-center gap-1.5 rounded-md border border-[#D3DBD8] px-3 py-2 text-sm font-medium text-[#14242E] dark:border-[#23414F] dark:text-[#E7EEF0]"
+          className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
         >
           <SlidersHorizontal className="h-4 w-4" />
           Filters
           {(hasActiveFilters(filters) || groupBy !== "none") && (
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#1D5C8A] dark:bg-[#5FB4E0]" />
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
           )}
         </button>
       </div>
@@ -365,20 +365,20 @@ export function Board({
       {mobileFiltersOpen && (
         <div className="fixed inset-0 z-50 sm:hidden">
           <div className="absolute inset-0 bg-black/20" onClick={() => setMobileFiltersOpen(false)} />
-          <div className="absolute right-0 bottom-0 left-0 max-h-[80vh] overflow-y-auto rounded-t-xl border-t border-[#D3DBD8] bg-white p-4 dark:border-[#23414F] dark:bg-[#0F2A3D]">
+          <div className="absolute right-0 bottom-0 left-0 max-h-[80vh] overflow-y-auto rounded-t-xl border-t border-line bg-surface p-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[#14242E] dark:text-[#E7EEF0]">Filters</h2>
+              <h2 className="text-sm font-semibold text-ink">Filters</h2>
               <button
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
-                className="text-sm font-medium text-[#1D5C8A] dark:text-[#5FB4E0]"
+                className="text-sm font-medium text-accent"
               >
                 Done
               </button>
             </div>
             <div className="flex flex-col items-start gap-3">
               <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} />
-              <label className="flex w-full items-center justify-between gap-1.5 border-t border-[#D3DBD8] pt-3 text-sm text-[#14242E] dark:border-[#23414F] dark:text-[#E7EEF0]">
+              <label className="flex w-full items-center justify-between gap-1.5 border-t border-line pt-3 text-sm text-ink">
                 Group by
                 <Select
                   value={groupBy}
@@ -401,7 +401,7 @@ export function Board({
       {moveNotice && (
         <p
           role="status"
-          className="mb-3 rounded-md border border-[#6554C0]/30 bg-[#6554C0]/10 px-3 py-2 text-sm text-[#14242E] dark:border-[#8777D9]/40 dark:bg-[#8777D9]/15 dark:text-[#E7EEF0]"
+          className="mb-3 rounded-md border border-[#6554C0]/30 bg-[#6554C0]/10 px-3 py-2 text-sm text-ink dark:border-[#8777D9]/40 dark:bg-[#8777D9]/15"
         >
           {moveNotice}
         </p>

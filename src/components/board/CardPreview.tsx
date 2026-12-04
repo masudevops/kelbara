@@ -15,9 +15,9 @@ const MAX_VISIBLE_ASSIGNEES = 3;
 function ProgressBar({ done, total }: { done: number; total: number }) {
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
-    <span className="block h-[3px] w-10 overflow-hidden rounded-full bg-[#D3DBD8] dark:bg-[#23414F]">
+    <span className="block h-[3px] w-10 overflow-hidden rounded-full bg-line">
       <span
-        className="block h-full rounded-full bg-[#1D5C8A] dark:bg-[#5FB4E0]"
+        className="block h-full rounded-full bg-accent"
         style={{ width: `${pct}%` }}
       />
     </span>
@@ -55,7 +55,7 @@ export function CardPreview({
       {...listeners}
       onClick={() => onOpen(card.id)}
       className={cn(
-        "cursor-pointer rounded-md border border-[#D3DBD8] bg-white p-2.5 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1D5C8A] dark:border-[#23414F] dark:bg-[#0F2A3D] dark:focus-visible:ring-[#5FB4E0]",
+        "cursor-pointer rounded-md border border-line bg-surface p-2.5 text-left shadow-sm transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent",
         isDragging && "opacity-40",
       )}
     >
@@ -65,13 +65,13 @@ export function CardPreview({
             className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ backgroundColor: card.cardType.color }}
           />
-          <span className="font-[family-name:var(--font-plex-mono)] text-[9px] tracking-wide text-[#55707D] uppercase dark:text-[#8FA8B3]">
+          <span className="font-[family-name:var(--font-plex-mono)] text-[9px] tracking-wide text-ink-muted uppercase">
             {card.cardType.name}
           </span>
         </div>
       )}
 
-      <p className="text-[13px] leading-snug font-medium text-[#14242E] dark:text-[#E7EEF0]">
+      <p className="text-[13px] leading-snug font-medium text-ink">
         {card.title}
       </p>
 
@@ -91,8 +91,8 @@ export function CardPreview({
 
       {card.isBlocked && (
         <div className="mt-1.5 flex items-center gap-1 rounded bg-[#C1440E]/10 px-1.5 py-1 dark:bg-[#E8703A]/22">
-          <Ban className="h-3 w-3 shrink-0 text-[#C1440E] dark:text-[#E8703A]" />
-          <span className="truncate text-[9px] leading-tight text-[#C1440E] dark:text-[#E8703A]">
+          <Ban className="h-3 w-3 shrink-0 text-danger" />
+          <span className="truncate text-[9px] leading-tight text-danger">
             {card.blockedByCard ? `Blocked by "${card.blockedByCard.title}"` : card.blockedReason || "Blocked"}
           </span>
         </div>
@@ -102,7 +102,7 @@ export function CardPreview({
         <div
           className={cn(
             "mt-1.5 flex items-center gap-1 text-[10px] font-medium",
-            card.approvedAt ? "text-[#0F7A5C] dark:text-[#3FBF95]" : "text-[#6554C0] dark:text-[#8777D9]",
+            card.approvedAt ? "text-success" : "text-violet",
           )}
         >
           {card.approvedAt ? <BadgeCheck className="h-3 w-3" /> : <Hourglass className="h-3 w-3" />}
@@ -111,7 +111,7 @@ export function CardPreview({
       )}
 
       <div className="mt-2 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[10px] text-[#55707D] dark:text-[#8FA8B3]">
+        <div className="flex items-center gap-2 text-[10px] text-ink-muted">
           <span
             className="flex items-center gap-1 font-medium"
             style={{ color: priority.color }}
@@ -123,7 +123,7 @@ export function CardPreview({
             <span
               className={cn(
                 "flex items-center gap-1",
-                overdue && "font-medium text-[#C1440E] dark:text-[#E8703A]",
+                overdue && "font-medium text-danger",
               )}
             >
               <Calendar className="h-3 w-3" />
@@ -164,10 +164,10 @@ export function CardPreview({
                 title={assigneeName(a)}
                 style={{ marginLeft: i === 0 ? 0 : "-6px", zIndex: MAX_VISIBLE_ASSIGNEES - i }}
                 className={cn(
-                  "relative flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-medium ring-2 ring-white dark:ring-[#0F2A3D]",
+                  "relative flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-medium ring-2 ring-surface",
                   a.user
-                    ? "bg-[#1D5C8A] text-white dark:bg-[#5FB4E0] dark:text-[#0B1F2E]"
-                    : "border border-dashed border-[#55707D] bg-white text-[#55707D] dark:border-[#8FA8B3] dark:bg-[#0F2A3D] dark:text-[#8FA8B3]",
+                    ? "bg-accent text-white dark:text-[#0B1F2E]"
+                    : "border border-dashed border-ink-muted bg-surface text-ink-muted",
                 )}
               >
                 {assigneeInitial(a)}
@@ -180,7 +180,7 @@ export function CardPreview({
                   .map((a) => assigneeName(a))
                   .join(", ")}
                 style={{ marginLeft: "-6px" }}
-                className="relative flex h-5 w-5 items-center justify-center rounded-full bg-[#D3DBD8] text-[9px] font-medium text-[#55707D] ring-2 ring-white dark:bg-[#23414F] dark:text-[#8FA8B3] dark:ring-[#0F2A3D]"
+                className="relative flex h-5 w-5 items-center justify-center rounded-full bg-line text-[9px] font-medium text-ink-muted ring-2 ring-surface"
               >
                 +{card.assignees.length - MAX_VISIBLE_ASSIGNEES}
               </span>

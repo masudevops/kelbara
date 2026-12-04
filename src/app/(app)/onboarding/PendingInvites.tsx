@@ -27,19 +27,19 @@ export function PendingInvites({ invites }: { invites: Invite[] }) {
 
   return (
     <div className="w-full max-w-sm space-y-3">
-      <p className="text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]">
+      <p className="text-sm font-medium text-ink">
         You&apos;ve been invited to join:
       </p>
       {invites.map((invite) => (
         <div
           key={invite.id}
-          className="flex items-center justify-between gap-3 rounded-md border border-[#D3DBD8] bg-white p-3 dark:border-[#23414F] dark:bg-[#0F2A3D]"
+          className="flex items-center justify-between gap-3 rounded-md border border-line bg-surface p-3"
         >
           <div>
-            <p className="text-sm font-medium text-[#14242E] dark:text-[#E7EEF0]">
+            <p className="text-sm font-medium text-ink">
               {invite.organizationName}
             </p>
-            <p className="text-xs text-[#55707D] dark:text-[#8FA8B3]">
+            <p className="text-xs text-ink-muted">
               As {invite.role === "ADMIN" ? "an admin / project manager" : "a team member"}
             </p>
           </div>
@@ -55,7 +55,7 @@ export function PendingInvites({ invites }: { invites: Invite[] }) {
           </Button>
         </div>
       ))}
-      {error && <p className="text-sm text-[#C1440E] dark:text-[#E8703A]">{error}</p>}
+      {error && <p className="text-sm text-danger">{error}</p>}
     </div>
   );
 }
