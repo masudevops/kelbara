@@ -51,6 +51,8 @@ export function describeAuditLog(entry: { action: AuditAction; metadata: unknown
     case "CARD_UPDATED": {
       const meta = entry.metadata;
       if (meta && typeof meta === "object" && !Array.isArray(meta)) {
+        // Archive/restore ride CARD_UPDATED until dedicated actions exist.
+        if ("archived" in meta) return meta.archived ? "archived this card" : "restored this card";
         const labels = [
           ...new Set(Object.keys(meta).filter((key) => key in FIELD_LABELS).map((key) => FIELD_LABELS[key])),
         ];

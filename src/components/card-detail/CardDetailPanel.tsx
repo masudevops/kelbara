@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Trash2, Layers, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
+import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -237,11 +237,18 @@ export function CardDetailPanel({
     },
     onSettled: invalidateCard,
   });
-  const deleteCard = trpc.card.delete.useMutation({
-    onSuccess: () => {
-      onChanged();
-      onClose();
+  const setArchived = trpc.card.setArchived.useMutation({
+    onSuccess: (_data, input) => {
+      utils.card.listArchived.invalidate();
+      if (input.archived) {
+        onChanged();
+        onClose();
+        toast("Card archived. Restore it from board settings → Archived cards.", "success");
+      } else {
+        invalidateCard();
+      }
     },
+    onError: reportFailure,
   });
   const createComment = trpc.comment.create.useMutation({
     onMutate: (input) =>
@@ -406,6 +413,9 @@ export function CardDetailPanel({
   }
 
   const isAdmin = members.find((m) => m.userId === me?.id)?.role === "ADMIN";
+  // Archived cards are read-only (the server refuses writes too); the
+  // fieldsets below disable every control in the editable sections.
+  const isArchived = !!card.archivedAt;
   const approverMember = members.find((m) => m.userId === card.approverId);
   const mentionTargets: MentionTarget[] = members.map((m) => ({ userId: m.userId, label: memberLabel(m) }));
   const mentionName = (userId: string) =>
@@ -432,20 +442,33 @@ export function CardDetailPanel({
                 }
               }}
               rows={2}
+              readOnly={isArchived}
               className="w-full resize-none bg-transparent text-lg font-semibold text-ink outline-none"
             />
             <div className="flex shrink-0 items-center gap-1">
-              <button
-                onClick={async () => {
-                  if (await confirm({ title: "Delete this card?" })) {
-                    deleteCard.mutate({ cardId });
-                  }
-                }}
-                className="rounded p-1.5 text-ink-muted hover:bg-danger/10 hover:text-danger"
-                aria-label="Delete card"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
+              {!card.archivedAt && (
+                <button
+                  onClick={async () => {
+                    if (
+                      await confirm({
+                        title: "Archive this card?",
+                        description:
+                          "It leaves the board, counts and reminders. Anyone can restore it from board settings → Archived cards.",
+                        confirmLabel: "Archive",
+                        tone: "default",
+                      })
+                    ) {
+                      setArchived.mutate({ cardId, archived: true });
+                    }
+                  }}
+                  disabled={setArchived.isPending}
+                  className="rounded p-1.5 text-ink-muted hover:bg-line/50 hover:text-ink"
+                  aria-label="Archive card"
+                  title="Archive card"
+                >
+                  <Archive className="h-4 w-4" />
+                </button>
+              )}
               <button
                 onClick={onClose}
                 className="rounded p-1.5 text-ink-muted hover:bg-line/50"
@@ -455,6 +478,21 @@ export function CardDetailPanel({
               </button>
             </div>
           </div>
+
+          {card.archivedAt && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-ink-muted">
+              <span>Archived {timeAgo(card.archivedAt)}. It&apos;s read-only until restored.</span>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={setArchived.isPending}
+                onClick={() => setArchived.mutate({ cardId, archived: false })}
+              >
+                <ArchiveRestore className="h-3.5 w-3.5" />
+                Restore
+              </Button>
+            </div>
+          )}
 
           {editingDescription ? (
             <Textarea
@@ -472,7 +510,7 @@ export function CardDetailPanel({
             />
           ) : (
             <div
-              onClick={() => setEditingDescription(true)}
+              onClick={() => !isArchived && setEditingDescription(true)}
               className="min-h-[2.5rem] cursor-text rounded-md border border-transparent px-0.5 py-1 hover:border-line"
             >
               {card.description ? (
@@ -481,7 +519,7 @@ export function CardDetailPanel({
                 </ReactMarkdown>
               ) : (
                 <p className="text-sm text-ink-muted">
-                  Click to add a description (markdown supported)
+                  {isArchived ? "No description." : "Click to add a description (markdown supported)"}
                 </p>
               )}
             </div>
@@ -489,6 +527,7 @@ export function CardDetailPanel({
         </div>
 
         {/* ---------- Metadata ---------- */}
+        <fieldset disabled={isArchived} className="contents">
         <div className="mt-5 space-y-4 border-t border-line px-6 pt-4">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div>
@@ -647,6 +686,9 @@ export function CardDetailPanel({
             </label>
             {card.isBlocked && (
               <div className="mt-2 space-y-2">
+                {card.blockedSince && (
+                  <p className="text-xs text-ink-muted">Blocked since {timeAgo(card.blockedSince)}</p>
+                )}
                 <Input
                   value={blockedReasonDraft}
                   onChange={(e) => setBlockedReasonDraft(e.target.value)}
@@ -675,6 +717,9 @@ export function CardDetailPanel({
                   }}
                 >
                   <option value="">Not blocked by a specific card</option>
+                  {card.blockedByCard?.archivedAt && (
+                    <option value={card.blockedByCard.id}>{card.blockedByCard.title} (archived)</option>
+                  )}
                   {boardCards
                     ?.filter((c) => c.id !== cardId)
                     .map((c) => (
@@ -810,6 +855,7 @@ export function CardDetailPanel({
                 onChange={(e) => updateCard.mutate({ cardId, parentCardId: e.target.value || null })}
               >
                 <option value="">No parent</option>
+                {card.parent?.archivedAt && <option value={card.parent.id}>{card.parent.title} (archived)</option>}
                 {boardCards
                   ?.filter((c) => c.id !== cardId && !card.children.some((child) => child.id === c.id))
                   .map((c) => (
@@ -832,16 +878,17 @@ export function CardDetailPanel({
 
           <CustomFieldsSection cardId={cardId} cardTypeId={card.cardTypeId} />
         </div>
+        </fieldset>
 
         {/* ---------- Collaboration ---------- */}
         <div className="mt-5 space-y-5 border-t border-line px-6 py-5">
-          <div>
+          <fieldset disabled={isArchived}>
             <div className="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5">
               <Paperclip className="h-3.5 w-3.5 text-ink-muted" />
               <SectionLabel>Attachments</SectionLabel>
             </div>
             <AttachmentsSection cardId={cardId} organizationId={card.organizationId} />
-          </div>
+          </fieldset>
 
           {/* Sub-tasks (children) */}
           {card.children.length > 0 && (
@@ -877,6 +924,7 @@ export function CardDetailPanel({
             </div>
           )}
 
+          <fieldset disabled={isArchived} className="space-y-5">
           {/* Checklist */}
           <div>
             <div className="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5">
@@ -1057,6 +1105,7 @@ export function CardDetailPanel({
               />
             </form>
           </div>
+          </fieldset>
 
           {/* Activity */}
           <div>

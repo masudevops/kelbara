@@ -10,13 +10,19 @@ import {
   toggleChecklistItem,
   deleteChecklistItem,
 } from "../services/checklist.service";
+import { loadWritableCard } from "../services/card.service";
+
+async function loadWritableItem(db: Parameters<typeof loadWritableCard>[0], itemId: string) {
+  const item = await db.checklistItem.findUnique({ where: { id: itemId }, select: { cardId: true } });
+  if (!item) {
+    throw new TRPCError({ code: "NOT_FOUND" });
+  }
+  await loadWritableCard(db, item.cardId);
+}
 
 export const checklistRouter = router({
   create: protectedProcedure.input(createChecklistItemSchema).mutation(async ({ ctx, input }) => {
-    const card = await ctx.db.card.findUnique({ where: { id: input.cardId } });
-    if (!card) {
-      throw new TRPCError({ code: "NOT_FOUND" });
-    }
+    const card = await loadWritableCard(ctx.db, input.cardId);
 
     return createChecklistItem(ctx.db, {
       organizationId: card.organizationId,
@@ -25,15 +31,17 @@ export const checklistRouter = router({
     });
   }),
 
-  toggle: protectedProcedure.input(toggleChecklistItemSchema).mutation(({ ctx, input }) =>
-    toggleChecklistItem(ctx.db, {
+  toggle: protectedProcedure.input(toggleChecklistItemSchema).mutation(async ({ ctx, input }) => {
+    await loadWritableItem(ctx.db, input.itemId);
+    return toggleChecklistItem(ctx.db, {
       itemId: input.itemId,
       isDone: input.isDone,
       completedById: ctx.userId,
-    }),
-  ),
+    });
+  }),
 
   delete: protectedProcedure.input(deleteChecklistItemSchema).mutation(async ({ ctx, input }) => {
+    await loadWritableItem(ctx.db, input.itemId);
     await deleteChecklistItem(ctx.db, input.itemId);
     return { success: true };
   }),

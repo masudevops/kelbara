@@ -6,6 +6,7 @@ import { CustomFieldsManager } from "@/components/board/CustomFieldsManager";
 import { AutomationsManager } from "@/components/board/AutomationsManager";
 import { SaveAsTemplateButton } from "@/components/board/SaveAsTemplateButton";
 import { DeleteBoardButton } from "@/components/board/DeleteBoardButton";
+import { ArchivedCardsManager } from "@/components/board/ArchivedCardsManager";
 import { PageHeader } from "@/components/ui/page-header";
 
 export default async function BoardSettingsPage({
@@ -62,6 +63,10 @@ export default async function BoardSettingsPage({
           labels={labels}
           members={members}
         />
+      </div>
+
+      <div id="archived" className="mt-10 scroll-mt-6">
+        <ArchivedCardsManager boardId={boardId} isAdmin={role === "ADMIN"} />
       </div>
 
       {role === "ADMIN" && (

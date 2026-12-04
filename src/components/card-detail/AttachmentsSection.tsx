@@ -86,13 +86,20 @@ export function AttachmentsSection({
         return;
       }
 
-      await createAttachment.mutateAsync({
-        cardId,
-        fileName: file.name,
-        storagePath: path,
-        mimeType: file.type || "application/octet-stream",
-        sizeBytes: file.size,
-      });
+      try {
+        await createAttachment.mutateAsync({
+          cardId,
+          fileName: file.name,
+          storagePath: path,
+          mimeType: file.type || "application/octet-stream",
+          sizeBytes: file.size,
+        });
+      } catch (err) {
+        // The server refused to record it (e.g. the card was archived
+        // meanwhile): don't leave the uploaded file behind unreferenced.
+        await supabase.storage.from("attachments").remove([path]);
+        setError((err as Error).message);
+      }
     } finally {
       setUploading(false);
     }

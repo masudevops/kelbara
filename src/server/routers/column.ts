@@ -75,9 +75,15 @@ export const columnRouter = router({
       throw new TRPCError({ code: "NOT_FOUND" });
     }
     if (column._count.cards > 0) {
+      // Archived cards still live in their column (restore puts them back
+      // there), so say so instead of pointing at an empty-looking column.
+      const archived = await ctx.db.card.count({ where: { columnId: column.id, archivedAt: { not: null } } });
       throw new TRPCError({
         code: "BAD_REQUEST",
-        message: "Move or delete this column's cards before deleting the column.",
+        message:
+          archived === column._count.cards
+            ? `This column still holds ${archived} archived card${archived === 1 ? "" : "s"}. Restore or permanently delete them (board settings → Archived cards) before deleting the column.`
+            : "Move or delete this column's cards before deleting the column.",
       });
     }
 

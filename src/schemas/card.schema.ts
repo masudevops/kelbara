@@ -59,8 +59,24 @@ export const cardByIdSchema = z.object({
   cardId: z.string(),
 });
 
+/// `confirm` makes the client state the intent explicitly; the UI only
+/// sends it from the permanent-delete confirmation dialog.
 export const deleteCardSchema = z.object({
   cardId: z.string(),
+  confirm: z.literal(true),
+});
+
+export const setCardArchivedSchema = z.object({
+  cardId: z.string(),
+  archived: z.boolean(),
+});
+
+export const listArchivedCardsSchema = z.object({
+  boardId: z.string(),
+});
+
+export const cleanupDeletedCardFilesSchema = z.object({
+  auditLogId: z.string(),
 });
 
 export const listCardsByBoardSchema = z.object({
