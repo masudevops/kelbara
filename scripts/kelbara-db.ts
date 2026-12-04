@@ -46,7 +46,7 @@ import {
   pendingMigrations,
   requireRecentVerifiedBackup,
   NONINTERACTIVE_SQL_BACKFILLS,
-  assertBoardIdOnlyBackfill,
+  assertBackfillShape,
   loadSqlBackfill,
   runChecks,
 } from "./lib/prod-safety";
@@ -246,7 +246,14 @@ async function runSqlBackfill(directUrl: string, name: string, backfill: ReturnT
       let updated = 0;
       for (const statement of splitSqlStatements(backfill.sql)) {
         const res = await client.query(statement);
-        updated += res.rowCount ?? 0;
+        if (res.command === "SELECT") {
+          // Reviewed helper functions report what they changed.
+          const value = res.rows[0] ? Object.values(res.rows[0])[0] : 0;
+          console.log(`  ${statement.replace(/\s+/g, " ").slice(0, 70)} → ${value}`);
+          updated += Number(value) || 0;
+        } else {
+          updated += res.rowCount ?? 0;
+        }
       }
       const post = await runChecks(client, backfill.checks, "post");
       if (post.length > 0) throw new EnvGuardError(`Post-checks failed; rolled back:\n  - ${post.join("\n  - ")}`);
@@ -341,7 +348,7 @@ async function prod(op: string | undefined, rest: string[]) {
     case "backfill-sql": {
       const name = rest[0] ?? "";
       const backfill = loadSqlBackfill(name);
-      assertBoardIdOnlyBackfill(backfill.sql);
+      assertBackfillShape(rest[0] ?? "", backfill.sql);
       if (nonInteractive && !NONINTERACTIVE_SQL_BACKFILLS.has(name)) {
         throw new EnvGuardError(`Backfill ${name} isn't approved for non-interactive runs.`);
       }
@@ -463,7 +470,7 @@ async function main() {
 
     case "backfill-sql": {
       const backfill = loadSqlBackfill(rest[0] ?? "");
-      assertBoardIdOnlyBackfill(backfill.sql);
+      assertBackfillShape(rest[0] ?? "", backfill.sql);
       await acquireLocalDbLock(buildLocalEnv("development"), "backfill");
       await runSqlBackfill(buildLocalEnv("development").DIRECT_URL!, rest[0], backfill);
       return;

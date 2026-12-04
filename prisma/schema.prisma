@@ -280,6 +280,11 @@ model Board {
   sourceTemplateId String?         @map("source_template_id")
   archivedAt       DateTime?       @map("archived_at")
   visibility       BoardVisibility @default(WORKSPACE)
+  /// Short task-ID prefix, e.g. "CON" (roadmap 2.2). Assigned by a DB
+  /// trigger; required once the task-keys backfill has run.
+  keyPrefix        String?         @map("key_prefix")
+  /// Next task number on this board, allocated atomically by a DB trigger.
+  nextCardNumber   Int             @default(1) @map("next_card_number")
   createdAt        DateTime        @default(now()) @map("created_at")
   updatedAt        DateTime        @updatedAt @map("updated_at")
 
@@ -524,6 +529,9 @@ model Label {
 
 model Card {
   id             String  @id @default(cuid())
+  /// Human-readable task ID ("CON-001"), set once by a DB trigger.
+  number         Int?    @map("number")
+  key            String? @map("key")
   organizationId String  @map("organization_id")
   boardId        String  @map("board_id")
   columnId       String  @map("column_id")
