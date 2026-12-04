@@ -1,9 +1,12 @@
 /// One-time (and idempotent) ops script: creates the app_user role if it
 /// doesn't exist, applies 001_helper_functions.sql and 002_policies.sql,
-/// then makes sure DATABASE_URL in .env.local points to a *working*
-/// app_user connection. Run via `npm run db:rls`.
+/// then makes sure DATABASE_URL in the selected env file points to a
+/// *working* app_user connection. Run via `npm run db:rls` (local stack,
+/// RLS_ENV_FILE=.env.development.local) or `npm run db:rls:prod`
+/// (RLS_ENV_FILE=.env.local, behind scripts/kelbara-db.ts's production
+/// guard). RLS_ENV_FILE is required — there is no default target.
 ///
-/// Never logs the generated password — writes it straight to .env.local.
+/// Never logs the generated password — writes it straight to that file.
 ///
 /// IMPORTANT: this only rotates app_user's password when necessary (role
 /// doesn't exist yet, or the existing DATABASE_URL no longer connects).
@@ -17,8 +20,25 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { Client } from "pg";
+import { parse } from "dotenv";
 
-const ENV_PATH = path.join(__dirname, "..", "..", ".env.local");
+const REPO_ROOT = path.join(__dirname, "..", "..");
+const ALLOWED_ENV_FILES = [".env.local", ".env.development.local", ".env.test.local"];
+
+function resolveEnvPath(): string {
+  const selected = process.env.RLS_ENV_FILE;
+  if (!selected) {
+    throw new Error(`RLS_ENV_FILE is not set. Choose one of: ${ALLOWED_ENV_FILES.join(", ")}.`);
+  }
+  if (!ALLOWED_ENV_FILES.includes(selected)) {
+    throw new Error(`RLS_ENV_FILE must be one of: ${ALLOWED_ENV_FILES.join(", ")}.`);
+  }
+  const envPath = path.join(REPO_ROOT, selected);
+  if (!fs.existsSync(envPath)) {
+    throw new Error(`${selected} does not exist.`);
+  }
+  return envPath;
+}
 const RLS_DIR = __dirname;
 
 function readEnvVar(content: string, key: string): string | undefined {
@@ -48,20 +68,31 @@ async function canConnect(connectionString: string): Promise<boolean> {
 }
 
 async function main() {
+  const ENV_PATH = resolveEnvPath();
+  const envFileName = path.basename(ENV_PATH);
   const directUrl = process.env.DIRECT_URL;
   if (!directUrl) throw new Error("DIRECT_URL is not set");
 
   const envContent = fs.readFileSync(ENV_PATH, "utf8");
+  // The admin connection (DIRECT_URL, from the process env) and the file
+  // this script may rewrite must describe the same database.
+  // dotenv's parser (not readEnvVar) so quoting style in the file doesn't matter.
+  if (parse(envContent).DIRECT_URL !== directUrl) {
+    throw new Error(`DIRECT_URL in the environment doesn't match ${envFileName}. Refusing.`);
+  }
   const currentDatabaseUrl = readEnvVar(envContent, "DATABASE_URL");
-  if (!currentDatabaseUrl) throw new Error("DATABASE_URL not found in .env.local");
+  if (!currentDatabaseUrl) throw new Error(`DATABASE_URL not found in ${envFileName}`);
 
   const parsed = new URL(currentDatabaseUrl);
   const poolerHost = parsed.hostname;
   const poolerPort = parsed.port;
-  const currentlyPointsAtAppUser = parsed.username.startsWith("app_user.");
-  const projectRef = currentlyPointsAtAppUser
-    ? parsed.username.split(".")[1]
-    : parsed.username.split(".")[1]; // same "<role>.<project-ref>" convention either way
+  // Hosted Supabase connects through the pooler as "<role>.<project-ref>";
+  // the local stack connects straight to Postgres as plain "<role>".
+  const viaPooler = parsed.username.includes(".");
+  const currentlyPointsAtAppUser = viaPooler
+    ? parsed.username.startsWith("app_user.")
+    : parsed.username === "app_user";
+  const projectRef = parsed.username.split(".")[1]; // same "<role>.<project-ref>" convention either way
 
   const admin = new Client({ connectionString: directUrl });
   await admin.connect();
@@ -137,20 +168,22 @@ async function main() {
       return; // DATABASE_URL already correct and working — nothing more to do.
     }
 
-    const candidateUrl = `postgresql://app_user.${projectRef}:${appUserPassword}@${poolerHost}:${poolerPort}/postgres?pgbouncer=true`;
+    const candidateUrl = viaPooler
+      ? `postgresql://app_user.${projectRef}:${appUserPassword}@${poolerHost}:${poolerPort}/postgres?pgbouncer=true`
+      : `postgresql://app_user:${appUserPassword}@${poolerHost}:${poolerPort}/postgres`;
 
     if (await canConnect(candidateUrl)) {
       const updated = writeEnvVar(envContent, "DATABASE_URL", candidateUrl);
       fs.writeFileSync(ENV_PATH, updated);
       console.log(
-        "app_user connects successfully through the pooler — DATABASE_URL in .env.local now points to app_user. " +
+        `app_user connects successfully — DATABASE_URL in ${envFileName} now points to app_user. ` +
           "If DATABASE_URL is also set anywhere else (e.g. Vercel), update it there too with the same value now, " +
           "or RLS will start rejecting that deployment's connection.",
       );
     } else {
       console.log(
-        "app_user was created/rotated, but the pooler connection test failed. DATABASE_URL was left unchanged " +
-          "in .env.local. If it was already pointing at app_user, IT IS NOW BROKEN — re-run this script to retry.",
+        "app_user was created/rotated, but the connection test failed. DATABASE_URL was left unchanged " +
+          `in ${envFileName}. If it was already pointing at app_user, IT IS NOW BROKEN — re-run this script to retry.`,
       );
     }
   } finally {
