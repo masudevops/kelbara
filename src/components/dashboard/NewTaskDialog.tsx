@@ -11,13 +11,16 @@ import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/field";
 import { cardHref, type DashboardBoard } from "./shared";
 
+/// Just what the dialog needs, so board pages can pass their own board.
+export type NewTaskBoard = Pick<DashboardBoard, "id" | "name" | "columns">;
+
 /// Columns a new task can start in: gated (sign-off) columns refuse a
 /// brand-new card, so they're not offered. A Done column is offered but
 /// never the default.
-function startColumns(board: DashboardBoard | undefined) {
+function startColumns(board: NewTaskBoard | undefined) {
   return (board?.columns ?? []).filter((c) => !c.requiresApproval);
 }
-function defaultColumnId(board: DashboardBoard | undefined) {
+function defaultColumnId(board: NewTaskBoard | undefined) {
   const columns = startColumns(board);
   return (columns.find((c) => !c.isDoneColumn) ?? columns[0])?.id ?? "";
 }
@@ -29,10 +32,13 @@ export function NewTaskDialog({
   orgSlug,
   boards,
   onClose,
+  onCreated,
 }: {
   orgSlug: string;
-  boards: DashboardBoard[];
+  boards: NewTaskBoard[];
   onClose: () => void;
+  /// Called after the card exists, before navigating to it.
+  onCreated?: () => void;
 }) {
   const router = useRouter();
   const usable = boards.filter((b) => startColumns(b).length > 0);
@@ -42,7 +48,11 @@ export function NewTaskDialog({
   const [title, setTitle] = useState("");
 
   const create = trpc.card.create.useMutation({
-    onSuccess: (card) => router.push(cardHref(orgSlug, card)),
+    onSuccess: (card) => {
+      onCreated?.();
+      onClose();
+      router.push(cardHref(orgSlug, card));
+    },
   });
 
   const columnless = boards.filter((b) => b.columns.length === 0);
@@ -73,10 +83,14 @@ export function NewTaskDialog({
 
         {usable.length === 0 ? (
           <div className="space-y-3 text-sm text-ink-muted">
-            <p>None of your boards has a column a new task can start in yet.</p>
+            <p>
+              {boards.length === 1
+                ? "This board has no column a new task can start in yet."
+                : "None of your boards has a column a new task can start in yet."}
+            </p>
             {boards[0] && (
               <Link href={`/w/${orgSlug}/boards/${boards[0].id}/settings`} className="font-medium text-accent hover:underline">
-                Add a column to {boards[0].name}
+                {boards.length === 1 ? "Add a column in board settings" : `Add a column to ${boards[0].name}`}
               </Link>
             )}
           </div>

@@ -403,6 +403,10 @@ describe("card stability", () => {
       await expect(attempt(`other-org/${b.id}/123-f.pdf`)).rejects.toThrow(/doesn't belong/);
       await expect(attempt(`${org.id}/${b.id}/../${a.id}/f.pdf`)).rejects.toThrow(/doesn't belong/);
       await expect(attempt(`${org.id}/${b.id}/123-f.pdf`)).resolves.toBeTruthy();
+
+      // Board cards carry the attachment count (card face, roadmap 1.6).
+      const onBoard = (await member.card.listByBoard({ boardId })).find((c) => c.id === b.id)!;
+      expect(onBoard._count.attachments).toBe(1);
     });
 
     it("permanent delete records the card's own files for cleanup after commit; cleanup is admin-only and stays pending on failure", async () => {

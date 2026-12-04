@@ -1,9 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
 import { requireServerCaller, getOrgBySlugOrNotFound, callOrNotFound } from "@/server/caller";
 import { TimelineView } from "@/components/board/TimelineView";
-import { PageHeader } from "@/components/ui/page-header";
+import { BoardHeader } from "@/components/board/BoardHeader";
 
 export default async function TimelinePage({
   params,
@@ -28,19 +26,7 @@ export default async function TimelinePage({
 
   return (
     <div className="mx-auto w-full max-w-5xl flex-1 px-6 py-10">
-      <PageHeader
-        title={`${board.name} — Timeline`}
-        description="Work plotted across a date axis, from start to due date."
-        actions={
-          <Link
-            href={`/w/${orgSlug}/boards/${boardId}`}
-            className="flex items-center gap-1.5 rounded-md border border-line px-3 py-2 text-sm font-medium text-ink"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to board
-          </Link>
-        }
-      />
+      <BoardHeader orgSlug={orgSlug} board={board} view="timeline" />
 
       <TimelineView
         boardId={boardId}
