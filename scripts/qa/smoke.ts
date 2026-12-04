@@ -236,10 +236,30 @@ async function main() {
       await box.fill(`${title} (edited)`);
       await box.blur();
       await page.getByRole("dialog", { name: `${title} (edited) details` }).waitFor({ timeout: 30000 });
-      await page.getByRole("dialog", { name: `${title} (edited) details` }).getByRole("button", { name: "Close" }).click();
     });
 
     const edited = `${title} (edited)`;
+    let taskKey = "";
+    await check("task ID and owner", async () => {
+      const panel = page.getByRole("dialog", { name: `${edited} details` });
+      const label = (await panel.getByRole("button", { name: /^Task ID .+\. Copy$/ }).getAttribute("aria-label")) ?? "";
+      taskKey = /^Task ID (\S+)\./.exec(label)?.[1] ?? "";
+      if (!/^[A-Z][A-Z0-9]{1,4}-\d{3,}$/.test(taskKey)) throw new Error(`unexpected task ID "${taskKey}"`);
+      const owner = panel.locator("#card-owner");
+      await owner.selectOption({ index: 1 });
+      await page.waitForTimeout(1500);
+      if (!(await owner.inputValue())) throw new Error("owner didn't stick");
+      await panel.getByRole("button", { name: "Close" }).click();
+      return taskKey;
+    });
+
+    await check("search by task ID", async () => {
+      await page.getByRole("button", { name: /Search/ }).first().click();
+      const palette = page.getByRole("dialog", { name: "Search" });
+      await palette.getByPlaceholder("Search cards and boards...").fill(taskKey.toLowerCase());
+      await palette.getByText(edited).first().waitFor({ timeout: 15000 });
+      await page.keyboard.press("Escape");
+    });
     await check("board shows the task; quick action", async () => {
       await page.goto(boardUrl);
       const card = page.locator("[role=button]", { hasText: edited }).first();
@@ -249,6 +269,13 @@ async function main() {
       await page.getByRole("menuitem", { name: /High/ }).click();
       await page.waitForTimeout(1000);
       if (!(await card.innerText()).includes("High")) throw new Error("priority didn't change");
+    });
+
+    await check("workflow categories in board settings", async () => {
+      await page.goto(`${boardUrl}/settings`);
+      const select = page.getByLabel(/^Category for /).first();
+      await select.waitFor({ timeout: 30000 });
+      await page.goto(boardUrl);
     });
 
     for (const view of ["Backlog", "Calendar", "Timeline"]) {
