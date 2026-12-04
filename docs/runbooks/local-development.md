@@ -104,6 +104,40 @@ Prisma migrations (`prisma/migrations/`) are the schema source of truth;
 4. Before production, validate on a fresh local DB with
    `npm run db:local:reset && npm test`.
 
+## Several worktrees, one local stack
+
+All Kelbara worktrees of a clone share the single local stack (one
+database, one schema). That works because of two mechanisms:
+
+- **One `app_user` password per clone.** `db:rls` (part of `setup` and
+  `reset`) gives the local `app_user` role a password that's generated
+  once and stored in `<main checkout>/.git/kelbara-local/app-user-password`
+  (mode 600). Git never tracks it and every worktree reads the same file,
+  so running setup in a new worktree doesn't break the others' env files.
+  This only applies to the Kelbara local stack: `apply.ts` refuses the
+  shared password unless the env file is a local profile, `KELBARA_ENV` is
+  `development`/`test`, and every URL is `localhost:55322`/`55321`. The
+  runner also confirms the `supabase_db_kelbara` container owns the port.
+  Production never sees it, and `.env.local` is never written.
+- **One DB-changing command at a time.** `test`, `setup`, `reset`,
+  `migrate`, `deploy`, `rls`, `seed` and `backfill` take a session
+  advisory lock on the local DB. A second worktree starting one of them
+  waits ("Another worktree is using the local database…") until the first
+  finishes. Integration tests need this: they run the cron SQL functions
+  across every workspace in the DB. `dev` and `studio` don't take the lock.
+
+Things to know:
+
+- **The schema is shared.** Applying a branch's migration in one worktree
+  changes the DB for every worktree. Before testing a branch with
+  different migrations, run `npm run db:local:reset` in that worktree,
+  and reset again from the other branch afterwards.
+- **First run after upgrading.** The first `db:rls` with this tooling
+  replaces a previously random `app_user` password. Any other worktree
+  then needs `npm run db:rls` once.
+- Worktrees on branches older than this tooling don't take the lock.
+  Don't run their tests at the same time as another worktree's.
+
 ## Production (guarded, explicit approval only)
 
 Production scripts exist for completeness, but **nothing is applied to
@@ -150,5 +184,9 @@ Before any production migration, take a backup (see
 - **`supabase_db_kelbara is not running`**: run `npm run db:local:start`.
 - **Port already in use**: something else is on 553xx/56379. Run `docker ps` to find it.
 - **Integration tests time out on rate limiting**: Redis isn't up. Run `npm run db:local:start`.
+- **`app_user` authentication failed in one worktree**: run `npm run db:rls` there.
+  It converges on the shared password without breaking other worktrees.
+- **A command says it's waiting for another worktree**: another worktree is
+  running tests or a migration. It continues once that finishes.
 - **Stale local env after recreating the stack**: delete
   `.env.development.local` and `.env.test.local`, then run `npm run db:local:setup`.

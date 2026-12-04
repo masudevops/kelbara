@@ -18,6 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { Client } from "pg";
 import {
   REPO_ROOT,
   PROFILE_FILES,
@@ -29,6 +30,8 @@ import {
   assertSupabaseNotLinked,
   buildLocalEnv,
   buildProductionEnv,
+  localAppUserPassword,
+  LOCAL_APP_USER_PASSWORD_ENV,
 } from "./lib/env-profile";
 
 const BACKFILLS = ["card-type-board", "workflow-templates", "card-assignees"];
@@ -130,9 +133,13 @@ function migrateDeploy(env: NodeJS.ProcessEnv) {
 
 function applyRls() {
   step("Applying RLS policies (local)");
+  // The port must really be the Kelbara container before app_user's
+  // password is touched (never Gymly or anything else on the machine).
+  assertKelbaraContainerOwnsPort();
   run(bin("tsx"), ["prisma/rls/apply.ts"], {
     ...buildLocalEnv("development"),
     RLS_ENV_FILE: PROFILE_FILES.development,
+    [LOCAL_APP_USER_PASSWORD_ENV]: localAppUserPassword(),
   });
   syncTestDatabaseUrl();
 }
@@ -140,6 +147,30 @@ function applyRls() {
 function seed() {
   step("Seeding synthetic data (local)");
   run(bin("tsx"), ["prisma/seed.ts"], buildLocalEnv("development"));
+}
+
+// ---------------------------------------------------------------------------
+// Cross-worktree lock
+// ---------------------------------------------------------------------------
+
+/// Every worktree shares the one local stack. Integration tests run the
+/// cron SQL functions across all workspaces, and migrations / RLS / seed /
+/// reset change state for everyone, so these commands take a session-level
+/// advisory lock on the local DB and run one at a time across worktrees.
+/// The lock is released when this process exits (its connection closes).
+const LOCAL_DB_LOCK_KEY = 4_812_073_391; // arbitrary, Kelbara-local only
+
+async function acquireLocalDbLock(env: NodeJS.ProcessEnv, label: string): Promise<Client> {
+  const client = new Client({ connectionString: env.DIRECT_URL });
+  // `supabase db reset` terminates every connection; that's expected.
+  client.on("error", () => {});
+  await client.connect();
+  const { rows } = await client.query<{ ok: boolean }>("select pg_try_advisory_lock($1) as ok", [LOCAL_DB_LOCK_KEY]);
+  if (!rows[0].ok) {
+    console.log(`  Another worktree is using the local database (tests, migrations or seed). Waiting to ${label}…`);
+    await client.query("select pg_advisory_lock($1)", [LOCAL_DB_LOCK_KEY]);
+  }
+  return client;
 }
 
 function assertDestructiveLocalAllowed() {
@@ -190,6 +221,7 @@ async function main() {
       assertDestructiveLocalAllowed();
       step("Local env files");
       ensureLocalEnvFiles();
+      await acquireLocalDbLock(buildLocalEnv("development"), "set up");
       migrateDeploy(buildLocalEnv("development"));
       applyRls();
       seed();
@@ -198,11 +230,13 @@ async function main() {
 
     case "reset":
       assertDestructiveLocalAllowed();
-      buildLocalEnv("development"); // validates the profile before touching anything
+      await acquireLocalDbLock(buildLocalEnv("development"), "reset"); // also validates the profile
       step("Resetting the LOCAL database (supabase db reset)");
       // No --remote: the CLI targets the local stack only (and the project
       // is verified unlinked above).
       run(bin("supabase"), ["db", "reset", "--no-seed"], process.env);
+      // The reset dropped every connection, including the lock's.
+      await acquireLocalDbLock(buildLocalEnv("development"), "finish the reset");
       migrateDeploy(buildLocalEnv("development"));
       applyRls();
       seed();
@@ -211,18 +245,22 @@ async function main() {
 
     case "migrate":
       assertSupabaseNotLinked();
+      await acquireLocalDbLock(buildLocalEnv("development"), "migrate");
       run(bin("prisma"), ["migrate", "dev", ...rest], buildLocalEnv("development"));
       return;
 
     case "deploy":
+      await acquireLocalDbLock(buildLocalEnv("development"), "deploy migrations");
       migrateDeploy(buildLocalEnv("development"));
       return;
 
     case "rls":
+      await acquireLocalDbLock(buildLocalEnv("development"), "apply RLS");
       applyRls();
       return;
 
     case "seed":
+      await acquireLocalDbLock(buildLocalEnv("development"), "seed");
       seed();
       return;
 
@@ -233,6 +271,7 @@ async function main() {
     case "backfill": {
       const name = rest[0];
       if (!name || !BACKFILLS.includes(name)) throw new EnvGuardError(`Unknown backfill. One of: ${BACKFILLS.join(", ")}`);
+      await acquireLocalDbLock(buildLocalEnv("development"), "backfill");
       run(bin("tsx"), [`prisma/backfill-${name}.ts`], buildLocalEnv("development"));
       return;
     }
@@ -242,6 +281,7 @@ async function main() {
       return;
 
     case "test":
+      await acquireLocalDbLock(buildLocalEnv("test"), "run integration tests");
       run(bin("vitest"), ["run", "--project", "integration", ...rest], {
         ...buildLocalEnv("test"),
         NODE_ENV: "test",
@@ -258,7 +298,8 @@ async function main() {
   }
 }
 
-main().catch((err) => {
+// Exit explicitly: an open lock connection would otherwise keep the process alive.
+main().then(() => process.exit(0)).catch((err) => {
   if (err instanceof EnvGuardError) {
     console.error(`\n✗ ${err.message}`);
   } else {

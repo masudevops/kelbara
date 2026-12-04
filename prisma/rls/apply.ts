@@ -16,11 +16,19 @@
 /// its own separate copy of DATABASE_URL that this script can't reach),
 /// breaking production the moment a rotation succeeds locally but isn't
 /// copied over everywhere else in time.
+///
+/// Local mode: when scripts/kelbara-db.ts passes RLS_LOCAL_APP_USER_PASSWORD
+/// (the per-clone password shared by every worktree), app_user gets exactly
+/// that password instead of a random one, so setup in one worktree never
+/// breaks another's env files. Local mode only runs against a local env
+/// file whose URLs all point at the Kelbara stack (localhost:55322 / 55321);
+/// anything else is refused before the role is touched.
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { Client } from "pg";
 import { parse } from "dotenv";
+import { assertLocalTargets, LOCAL_APP_USER_PASSWORD_ENV } from "../../scripts/lib/env-profile";
 
 const REPO_ROOT = path.join(__dirname, "..", "..");
 const ALLOWED_ENV_FILES = [".env.local", ".env.development.local", ".env.test.local"];
@@ -40,6 +48,7 @@ function resolveEnvPath(): string {
   return envPath;
 }
 const RLS_DIR = __dirname;
+const LOCAL_ENV_FILES = [".env.development.local", ".env.test.local"];
 
 function readEnvVar(content: string, key: string): string | undefined {
   const match = content.match(new RegExp(`^${key}="([^"]*)"$`, "m"));
@@ -83,6 +92,21 @@ async function main() {
   const currentDatabaseUrl = readEnvVar(envContent, "DATABASE_URL");
   if (!currentDatabaseUrl) throw new Error(`DATABASE_URL not found in ${envFileName}`);
 
+  const sharedLocalPassword = process.env[LOCAL_APP_USER_PASSWORD_ENV];
+  if (sharedLocalPassword) {
+    if (!LOCAL_ENV_FILES.includes(envFileName)) {
+      throw new Error(`${LOCAL_APP_USER_PASSWORD_ENV} is only valid with a local env file. Refusing.`);
+    }
+    if (!["development", "test"].includes(process.env.KELBARA_ENV ?? "")) {
+      throw new Error(`${LOCAL_APP_USER_PASSWORD_ENV} requires KELBARA_ENV=development or test. Refusing.`);
+    }
+    // Throws (without echoing values) unless every URL is the Kelbara local stack.
+    assertLocalTargets(parse(envContent));
+    if (!/^[A-Za-z0-9_-]{24,}$/.test(sharedLocalPassword)) {
+      throw new Error(`${LOCAL_APP_USER_PASSWORD_ENV} has an unexpected format. Refusing.`);
+    }
+  }
+
   const parsed = new URL(currentDatabaseUrl);
   const poolerHost = parsed.hostname;
   const poolerPort = parsed.port;
@@ -102,7 +126,14 @@ async function main() {
     const roleExists = rows.length > 0;
 
     let needsNewPassword = !roleExists;
-    if (roleExists && currentlyPointsAtAppUser) {
+    if (sharedLocalPassword) {
+      // Local: converge on the shared password. No-op when it already works.
+      const sharedUrl = `postgresql://app_user:${sharedLocalPassword}@${poolerHost}:${poolerPort}/postgres`;
+      needsNewPassword = !roleExists || !(await canConnect(sharedUrl)) || currentDatabaseUrl !== sharedUrl;
+      if (roleExists && !needsNewPassword) {
+        console.log("app_user already uses the shared local password — nothing to change.");
+      }
+    } else if (roleExists && currentlyPointsAtAppUser) {
       const stillWorks = await canConnect(currentDatabaseUrl);
       if (!stillWorks) {
         console.log("app_user role exists but the current DATABASE_URL no longer connects — rotating.");
@@ -121,7 +152,7 @@ async function main() {
     let appUserPassword: string | null = null;
 
     if (needsNewPassword) {
-      appUserPassword = crypto.randomBytes(24).toString("base64url");
+      appUserPassword = sharedLocalPassword ?? crypto.randomBytes(24).toString("base64url");
       if (!roleExists) {
         await admin.query(`create role app_user with login password '${appUserPassword}'`);
         await admin.query("grant usage on schema public to app_user");

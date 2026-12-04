@@ -16,6 +16,7 @@
 /// - Connection strings and keys are never printed.
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import readline from "node:readline/promises";
 import { execFileSync } from "node:child_process";
 import { parse } from "dotenv";
@@ -188,5 +189,43 @@ export async function buildProductionEnv(operation: string): Promise<NodeJS.Proc
   rl.close();
   if (answer.trim() !== expectedRef) fail("Confirmation did not match. Aborted.");
 
-  return { ...process.env, ...vars, KELBARA_ENV: "production" };
+  const env: NodeJS.ProcessEnv = { ...process.env, ...vars, KELBARA_ENV: "production" };
+  // The shared local password must never reach a production operation.
+  delete env[LOCAL_APP_USER_PASSWORD_ENV];
+  return env;
+}
+
+// ---------------------------------------------------------------------------
+// State shared by every worktree of this clone (never committed)
+// ---------------------------------------------------------------------------
+
+export const LOCAL_APP_USER_PASSWORD_ENV = "RLS_LOCAL_APP_USER_PASSWORD";
+
+/// `<git common dir>/kelbara-local/`: the main checkout's .git directory,
+/// which all worktrees share and git never tracks. Holds local-only state
+/// that must be identical across worktrees (one local stack serves them all).
+export function sharedLocalStateDir(): string {
+  let commonDir: string;
+  try {
+    commonDir = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd: REPO_ROOT, encoding: "utf8" }).trim();
+  } catch {
+    fail("Not inside a git checkout; can't locate the shared local state directory.");
+  }
+  const dir = path.join(path.resolve(REPO_ROOT, commonDir), "kelbara-local");
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return dir;
+}
+
+/// The local stack's app_user password: generated once per clone, then
+/// reused by every worktree, so re-running setup in one worktree never
+/// invalidates another's env files. Local stack only; never printed.
+export function localAppUserPassword(): string {
+  const file = path.join(sharedLocalStateDir(), "app-user-password");
+  if (fs.existsSync(file)) {
+    const value = fs.readFileSync(file, "utf8").trim();
+    if (/^[A-Za-z0-9_-]{24,}$/.test(value)) return value;
+  }
+  const value = crypto.randomBytes(24).toString("base64url");
+  fs.writeFileSync(file, `${value}\n`, { mode: 0o600 });
+  return value;
 }
