@@ -65,7 +65,7 @@ export function CardPreview({
             className="h-1.5 w-1.5 shrink-0 rounded-full"
             style={{ backgroundColor: card.cardType.color }}
           />
-          <span className="font-[family-name:var(--font-plex-mono)] text-[9px] tracking-wide text-ink-muted uppercase">
+          <span className="font-[family-name:var(--font-plex-mono)] text-[11px] tracking-wide text-ink-muted uppercase">
             {card.cardType.name}
           </span>
         </div>
@@ -80,7 +80,7 @@ export function CardPreview({
           {card.labels.map(({ label }) => (
             <span
               key={label.id}
-              className="rounded px-1.5 py-0.5 text-[9px] font-medium text-white"
+              className="rounded px-1.5 py-0.5 text-[11px] font-medium text-white"
               style={{ backgroundColor: label.color }}
             >
               {label.name}
@@ -92,7 +92,7 @@ export function CardPreview({
       {card.isBlocked && (
         <div className="mt-1.5 flex items-center gap-1 rounded bg-[#C1440E]/10 px-1.5 py-1 dark:bg-[#E8703A]/22">
           <Ban className="h-3 w-3 shrink-0 text-danger" />
-          <span className="truncate text-[9px] leading-tight text-danger">
+          <span className="truncate text-[11px] leading-tight text-danger">
             {card.blockedByCard ? `Blocked by "${card.blockedByCard.title}"` : card.blockedReason || "Blocked"}
           </span>
         </div>
@@ -101,7 +101,7 @@ export function CardPreview({
       {card.approverId && (
         <div
           className={cn(
-            "mt-1.5 flex items-center gap-1 text-[10px] font-medium",
+            "mt-1.5 flex items-center gap-1 text-[11px] font-medium",
             card.approvedAt ? "text-success" : "text-violet",
           )}
         >
@@ -111,7 +111,7 @@ export function CardPreview({
       )}
 
       <div className="mt-2 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-[10px] text-ink-muted">
+        <div className="flex items-center gap-2 text-[11px] text-ink-muted">
           <span
             className="flex items-center gap-1 font-medium"
             style={{ color: priority.color }}
@@ -164,7 +164,7 @@ export function CardPreview({
                 title={assigneeName(a)}
                 style={{ marginLeft: i === 0 ? 0 : "-6px", zIndex: MAX_VISIBLE_ASSIGNEES - i }}
                 className={cn(
-                  "relative flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-medium ring-2 ring-surface",
+                  "relative flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium ring-2 ring-surface",
                   a.user
                     ? "bg-accent text-white dark:text-[#0B1F2E]"
                     : "border border-dashed border-ink-muted bg-surface text-ink-muted",
@@ -180,7 +180,7 @@ export function CardPreview({
                   .map((a) => assigneeName(a))
                   .join(", ")}
                 style={{ marginLeft: "-6px" }}
-                className="relative flex h-5 w-5 items-center justify-center rounded-full bg-line text-[9px] font-medium text-ink-muted ring-2 ring-surface"
+                className="relative flex h-5 w-5 items-center justify-center rounded-full bg-line text-[11px] font-medium text-ink-muted ring-2 ring-surface"
               >
                 +{card.assignees.length - MAX_VISIBLE_ASSIGNEES}
               </span>

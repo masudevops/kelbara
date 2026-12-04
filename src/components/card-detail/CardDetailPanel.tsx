@@ -30,6 +30,8 @@ import {
 } from "@/lib/optimistic";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { CustomFieldsSection } from "./CustomFieldsSection";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { useToast } from "@/components/ui/toast";
 
 const PRIORITIES = ["LOW", "MEDIUM", "HIGH", "URGENT"] as const;
 
@@ -85,7 +87,7 @@ const markdownComponents: Components = {
 /// (primary content / metadata / collaboration) without adding boxes.
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="font-[family-name:var(--font-plex-mono)] text-[10px] font-medium tracking-[0.1em] text-ink-muted uppercase">
+    <p className="font-[family-name:var(--font-plex-mono)] text-[11px] font-medium tracking-[0.1em] text-ink-muted uppercase">
       {children}
     </p>
   );
@@ -114,6 +116,18 @@ export function CardDetailPanel({
   /// get click-through (the parent/child names still render as text).
   onOpenCard?: (cardId: string) => void;
 }) {
+  const confirm = useConfirm();
+  const toast = useToast();
+
+  /// A rolled-back optimistic change says why (Epic 18) instead of the
+  /// field silently jumping back. Server messages are shown when they're
+  /// meant for people (rate limit, permission, sign-off); anything else
+  /// gets a generic line.
+  function reportFailure(err: { message: string; data?: { code?: string } | null }) {
+    const code = err.data?.code;
+    const userFacing = code === "TOO_MANY_REQUESTS" || code === "FORBIDDEN" || code === "PRECONDITION_FAILED" || code === "BAD_REQUEST";
+    toast(userFacing ? err.message : "Couldn't save — your change was reverted.", "error");
+  }
   const utils = trpc.useUtils();
   const { data: card } = trpc.card.byId.useQuery({ cardId });
   const { data: comments } = trpc.comment.list.useQuery({ cardId });
@@ -165,26 +179,34 @@ export function CardDetailPanel({
 
   const updateCard = trpc.card.update.useMutation({
     onMutate: (input) => patchCachedCard((c) => applyCardPatch(c, input)),
-    onError: (_err, _input, context) => restoreCachedCard(context),
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
+      reportFailure(err);
+    },
     onSettled: invalidateCard,
   });
   const toggleBlocked = trpc.card.toggleBlocked.useMutation({
     onMutate: (input) => patchCachedCard((c) => applyBlockedPatch(c, input)),
-    onError: (_err, _input, context) => restoreCachedCard(context),
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
+      reportFailure(err);
+    },
     onSettled: invalidateCard,
   });
   // Labels/assignees already update their drafts synchronously on click
   // (see labelsDraft/assigneesDraft below); on failure, put the drafts
   // back to whatever the server last said.
   const setLabels = trpc.card.setLabels.useMutation({
-    onError: () => {
+    onError: (err) => {
+      reportFailure(err);
       const current = utils.card.byId.getData({ cardId });
       if (current) setLabelsDraft(current.labels.map((l) => l.label.id));
     },
     onSettled: invalidateCard,
   });
   const setAssignees = trpc.card.setAssignees.useMutation({
-    onError: () => {
+    onError: (err) => {
+      reportFailure(err);
       const current = utils.card.byId.getData({ cardId });
       if (current) {
         setAssigneesDraft(
@@ -199,12 +221,18 @@ export function CardDetailPanel({
   // controls the viewer can't use.
   const setApprover = trpc.card.setApprover.useMutation({
     onMutate: (input) => patchCachedCard((c) => ({ ...c, approverId: input.approverId, approvedAt: null })),
-    onError: (_err, _input, context) => restoreCachedCard(context),
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
+      reportFailure(err);
+    },
     onSettled: invalidateCard,
   });
   const approve = trpc.card.approve.useMutation({
     onMutate: (input) => patchCachedCard((c) => ({ ...c, approvedAt: input.approved ? new Date() : null })),
-    onError: (_err, _input, context) => restoreCachedCard(context),
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
+      reportFailure(err);
+    },
     onSettled: invalidateCard,
   });
   const deleteCard = trpc.card.delete.useMutation({
@@ -235,7 +263,10 @@ export function CardDetailPanel({
       }),
     // Rate-limited (Epic 8.2) — a rejected comment must disappear, not
     // linger as if it had posted.
-    onError: (_err, _input, context) => restoreCachedComments(context),
+    onError: (err, _input, context) => {
+      restoreCachedComments(context);
+      reportFailure(err);
+    },
     onSettled: () => utils.comment.list.invalidate({ cardId }),
   });
   const updateComment = trpc.comment.update.useMutation({
@@ -245,12 +276,18 @@ export function CardDetailPanel({
         rows.map((row) => (row.id === input.commentId ? { ...row, body: input.body, editedAt: new Date() } : row)),
       );
     },
-    onError: (_err, _input, context) => restoreCachedComments(context),
+    onError: (err, _input, context) => {
+      restoreCachedComments(context);
+      reportFailure(err);
+    },
     onSettled: () => utils.comment.list.invalidate({ cardId }),
   });
   const deleteComment = trpc.comment.delete.useMutation({
     onMutate: (input) => patchCachedComments((rows) => removeById(rows, input.commentId)),
-    onError: (_err, _input, context) => restoreCachedComments(context),
+    onError: (err, _input, context) => {
+      restoreCachedComments(context);
+      reportFailure(err);
+    },
     onSettled: () => utils.comment.list.invalidate({ cardId }),
   });
   const createChecklistItem = trpc.checklist.create.useMutation({
@@ -274,18 +311,27 @@ export function CardDetailPanel({
           },
         ],
       })),
-    onError: (_err, _input, context) => restoreCachedCard(context),
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
+      reportFailure(err);
+    },
     onSettled: invalidateCard,
   });
   const toggleChecklistItem = trpc.checklist.toggle.useMutation({
     onMutate: (input) => patchCachedCard((c) => setChecklistItemDone(c, input.itemId, input.isDone)),
-    onError: (_err, _input, context) => restoreCachedCard(context),
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
+      reportFailure(err);
+    },
     onSettled: invalidateCard,
   });
   const deleteChecklistItem = trpc.checklist.delete.useMutation({
     onMutate: (input) =>
       patchCachedCard((c) => ({ ...c, checklistItems: removeById(c.checklistItems, input.itemId) })),
-    onError: (_err, _input, context) => restoreCachedCard(context),
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
+      reportFailure(err);
+    },
     onSettled: invalidateCard,
   });
 
@@ -347,7 +393,7 @@ export function CardDetailPanel({
 
   if (!card) {
     return (
-      <div className="fixed inset-0 z-50 flex justify-end bg-black/20" onClick={onClose}>
+      <div className="fixed inset-0 z-50 flex justify-end bg-black/20 motion-safe:animate-fade-in" onClick={onClose}>
         <div className="h-full w-full max-w-lg bg-surface" />
       </div>
     );
@@ -357,12 +403,12 @@ export function CardDetailPanel({
   const approverMember = members.find((m) => m.userId === card.approverId);
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/20" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/20 motion-safe:animate-fade-in" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`${card.title} details`}
-        className="flex h-full w-full max-w-lg flex-col overflow-y-auto border-l border-line bg-surface"
+        className="flex h-full w-full max-w-lg flex-col overflow-y-auto shadow-2xl motion-safe:animate-slide-in-right border-l border-line bg-surface"
         onClick={(e) => e.stopPropagation()}
       >
         {/* ---------- Primary content ---------- */}
@@ -381,8 +427,8 @@ export function CardDetailPanel({
             />
             <div className="flex shrink-0 items-center gap-1">
               <button
-                onClick={() => {
-                  if (confirm("Delete this card?")) {
+                onClick={async () => {
+                  if (await confirm({ title: "Delete this card?" })) {
                     deleteCard.mutate({ cardId });
                   }
                 }}
@@ -688,11 +734,6 @@ export function CardDetailPanel({
                 )}
               </div>
             )}
-            {(setApprover.error || approve.error) && (
-              <p role="alert" className="mt-1 text-xs text-danger">
-                {(setApprover.error ?? approve.error)?.message}
-              </p>
-            )}
           </div>
 
           {/* Labels */}
@@ -900,7 +941,7 @@ export function CardDetailPanel({
                         {comment.author.fullName ?? comment.author.email}
                       </span>
                       <div className="flex items-center gap-2">
-                        <span className="text-[10px] text-ink-muted">
+                        <span className="text-[11px] text-ink-muted">
                           {new Date(comment.createdAt).toLocaleString()}
                           {comment.editedAt && " (edited)"}
                         </span>
@@ -911,7 +952,7 @@ export function CardDetailPanel({
                               setEditingCommentId(comment.id);
                               setEditingCommentBody(comment.body);
                             }}
-                            className="text-[10px] font-medium text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink focus-visible:opacity-100"
+                            className="text-[11px] font-medium text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-ink focus-visible:opacity-100"
                           >
                             Edit
                           </button>
@@ -919,12 +960,12 @@ export function CardDetailPanel({
                         {canDelete && !isEditing && (
                           <button
                             type="button"
-                            onClick={() => {
-                              if (confirm("Delete this comment?")) {
+                            onClick={async () => {
+                              if (await confirm({ title: "Delete this comment?" })) {
                                 deleteComment.mutate({ commentId: comment.id });
                               }
                             }}
-                            className="text-[10px] font-medium text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-danger focus-visible:opacity-100"
+                            className="text-[11px] font-medium text-ink-muted opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 hover:text-danger focus-visible:opacity-100"
                           >
                             Delete
                           </button>

@@ -6,6 +6,7 @@ import { trpc } from "@/trpc/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type Member = {
   id: string;
@@ -44,6 +45,7 @@ export function MembersManager({
   initialMembers: Member[];
   initialInvites: Invite[];
 }) {
+  const confirm = useConfirm();
   const utils = trpc.useUtils();
   const isAdmin = currentUserRole === "ADMIN";
 
@@ -198,8 +200,8 @@ export function MembersManager({
 
                   {(isAdmin || isSelf) && (
                     <button
-                      onClick={() => {
-                        if (confirm(isSelf ? "Leave this workspace?" : `Remove ${m.fullName ?? m.email}?`)) {
+                      onClick={async () => {
+                        if (await confirm({ title: isSelf ? "Leave this workspace?" : `Remove ${m.fullName ?? m.email}?`, confirmLabel: isSelf ? "Leave" : "Remove" })) {
                           removeMember.mutate({ organizationId, membershipId: m.id });
                         }
                       }}

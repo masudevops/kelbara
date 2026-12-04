@@ -1,6 +1,6 @@
 # Epic 18: Visual polish
 
-**Status:** In progress — 18.1 done; 18.2–18.4 not started
+**Status:** In review — 18.1 merged-ready (#8); 18.2–18.4 in the follow-up PR, to be reviewed on its Vercel preview
 **Schema change:** No
 **Risk:** Low–medium — visual only, verified with before/after
 screenshots from an end-to-end run against a local Supabase stack
@@ -33,19 +33,29 @@ Keep the identity; fix the finish.
       stopped launching on the dev machine mid-run.)
 
 ### 18.2 — Layout & type
-- [ ] Board uses the full window width.
-- [ ] Minimum 11px text on card previews, badges and column chips.
+- [x] Board uses the full window width.
+- [x] Minimum 11px text on card previews, badges and column chips.
 
 ### 18.3 — Feedback: toasts & confirm dialog
-- [ ] `ui/toast` (provider + `useToast`), role="status", auto-dismiss.
-- [ ] Failed optimistic saves (Epic 13) show "Couldn't save — changes
+- [x] `ui/toast` (provider + `useToast`), role="status", auto-dismiss.
+- [x] Failed optimistic saves (Epic 13) show "Couldn't save — changes
       reverted"; refused drops (Epic 16) use the toast instead of the
       inline banner.
-- [ ] `ui/confirm-dialog` replaces native `confirm()` (delete card,
-      comment, automation).
-- [ ] Column settings toggles update instantly (found by e2e: the
+- [x] `ui/confirm-dialog` replaces native `confirm()` (all 9 call sites: cards, comments,
+      automations, boards, templates, card types, custom fields, members,
+      contacts).
+- [x] Column settings toggles update instantly (found by e2e: the
       checkbox didn't reflect a click until the server answered).
 
 ### 18.4 — Motion & depth (respects prefers-reduced-motion)
-- [ ] Card panel slides in; backdrop fades.
-- [ ] Dragged card lifts (shadow + slight tilt).
+- [x] Card panel slides in; backdrop fades.
+- [x] Dragged card lifts (shadow + slight tilt).
+
+## Verification
+
+- [x] `tsc`, lint (0 errors), `test:unit` 37/37, production build
+- [ ] Visual review on the PR's Vercel preview (local headless Chromium
+      stopped launching mid-epic, so before/after screenshots weren't
+      possible for 18.2–18.4)
+- Not changed: avatars still use initials — `User.avatarUrl` only gets
+  filled by Google OAuth, which isn't configured yet.

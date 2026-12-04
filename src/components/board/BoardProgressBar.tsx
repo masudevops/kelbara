@@ -35,7 +35,7 @@ export function BoardProgressBar({
           );
         })}
       </div>
-      <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[10px] text-ink-muted">
+      <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[11px] text-ink-muted">
         {String(total).padStart(2, "0")} CARDS
       </span>
     </div>

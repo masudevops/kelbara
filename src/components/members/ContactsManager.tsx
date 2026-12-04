@@ -5,6 +5,7 @@ import { UserPlus, Trash2 } from "lucide-react";
 import { trpc } from "@/trpc/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type Contact = {
   id: string;
@@ -22,6 +23,7 @@ export function ContactsManager({
   organizationId: string;
   initialContacts: Contact[];
 }) {
+  const confirm = useConfirm();
   const utils = trpc.useUtils();
   const { data: contacts } = trpc.contact.list.useQuery(
     { organizationId },
@@ -142,8 +144,8 @@ export function ContactsManager({
                 className="w-32 shrink-0 rounded-md border border-transparent bg-transparent px-1.5 py-1 text-sm text-ink-muted hover:border-line focus:border-line focus:bg-white focus:outline-none dark:focus:bg-[#0B1F2E]"
               />
               <button
-                onClick={() => {
-                  if (confirm(`Remove ${c.name}?`)) {
+                onClick={async () => {
+                  if (await confirm({ title: `Remove ${c.name}?`, confirmLabel: "Remove" })) {
                     deleteContact.mutate({ contactId: c.id });
                   }
                 }}

@@ -38,7 +38,7 @@ export function SearchTrigger({
       >
         <Search className="h-4 w-4 shrink-0" />
         <span className="flex-1 text-left">Search</span>
-        <span className="rounded border border-line px-1 font-[family-name:var(--font-plex-mono)] text-[10px]">
+        <span className="rounded border border-line px-1 font-[family-name:var(--font-plex-mono)] text-[11px]">
           ⌘K
         </span>
       </button>

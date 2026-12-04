@@ -34,6 +34,7 @@ import {
 import { Select } from "@/components/ui/select";
 import { CardDetailPanel } from "@/components/card-detail/CardDetailPanel";
 import { addCardToColumn, isTempId, makeTempBoardCard, removeCardFromColumns } from "@/lib/optimistic";
+import { useToast } from "@/components/ui/toast";
 import type { BoardColumn, CardTypeOption, MemberOption, LabelOption, ContactOption } from "./types";
 
 export function Board({
@@ -58,9 +59,9 @@ export function Board({
   const [filters, setFilters] = useState<BoardFilters>(EMPTY_BOARD_FILTERS);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [highlightedColumnId, setHighlightedColumnId] = useState<string | null>(null);
-  // Why a drop was refused (sign-off gate, Epic 16) — shown briefly
-  // instead of letting the move fail on the server and silently snap back.
-  const [moveNotice, setMoveNotice] = useState<string | null>(null);
+  // Refused drops (sign-off gate, Epic 16) and failed optimistic saves
+  // (Epic 13) explain themselves instead of silently snapping back.
+  const toast = useToast();
   const groupBy = useSyncExternalStore(
     subscribeToGroupBy,
     () => getStoredGroupBy(boardId),
@@ -196,10 +197,11 @@ export function Board({
     if (!card) return;
 
     if (targetColumn.id !== sourceColumn.id && targetColumn.requiresApproval && !card.approvedAt) {
-      showMoveNotice(
+      toast(
         card.approverId
           ? `"${card.title}" needs sign-off before it can go into ${targetColumn.name}.`
           : `"${card.title}" needs an approver and their sign-off before it can go into ${targetColumn.name}.`,
+        "error",
       );
       return;
     }
@@ -247,9 +249,12 @@ export function Board({
       {
         onError: (err) => {
           setColumns(snapshot);
-          // e.g. the approval was revoked in another session since this
-          // board last refreshed.
-          if (err.data?.code === "PRECONDITION_FAILED") showMoveNotice(err.message);
+          // PRECONDITION_FAILED: e.g. the approval was revoked in another
+          // session since this board last refreshed.
+          toast(
+            err.data?.code === "PRECONDITION_FAILED" ? err.message : "Couldn't move the card — it's back where it was.",
+            "error",
+          );
         },
         onSettled: endMutation,
       },
@@ -267,15 +272,13 @@ export function Board({
     createCard.mutate(
       { boardId, columnId, title },
       {
-        onError: () => setColumns((prev) => removeCardFromColumns(prev, tempCard.id)),
+        onError: () => {
+          setColumns((prev) => removeCardFromColumns(prev, tempCard.id));
+          toast(`Couldn't add "${title}". Try again.`, "error");
+        },
         onSettled: endMutation,
       },
     );
-  }
-
-  function showMoveNotice(message: string) {
-    setMoveNotice(message);
-    setTimeout(() => setMoveNotice((current) => (current === message ? null : current)), 5000);
   }
 
   function openCard(cardId: string) {
@@ -398,15 +401,6 @@ export function Board({
 
       <BoardProgressBar columns={filteredColumns} onSegmentClick={handleProgressSegmentClick} />
 
-      {moveNotice && (
-        <p
-          role="status"
-          className="mb-3 rounded-md border border-[#6554C0]/30 bg-[#6554C0]/10 px-3 py-2 text-sm text-ink dark:border-[#8777D9]/40 dark:bg-[#8777D9]/15"
-        >
-          {moveNotice}
-        </p>
-      )}
-
       <DndContext
         id={`board-${boardId}`}
         sensors={sensors}
@@ -431,11 +425,14 @@ export function Board({
 
         <DragOverlay>
           {activeCard ? (
-            <CardPreview
+            // Lifted look while dragging: tilt + deeper shadow.
+            <div className="rotate-[1.5deg] rounded-md shadow-xl ring-1 ring-accent/30">
+              <CardPreview
               card={activeCard}
               isDoneColumn={activeCardColumn?.isDoneColumn ?? false}
-              onOpen={() => {}}
-            />
+                onOpen={() => {}}
+              />
+            </div>
           ) : null}
         </DragOverlay>
       </DndContext>

@@ -5,6 +5,7 @@ import { Trash2, Plus } from "lucide-react";
 import { trpc } from "@/trpc/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 
 type CardType = {
   id: string;
@@ -26,6 +27,7 @@ export function CardTypesManager({
   boardId: string;
   initialCardTypes: CardType[];
 }) {
+  const confirm = useConfirm();
   const utils = trpc.useUtils();
   const { data: cardTypes } = trpc.cardType.list.useQuery(
     { boardId },
@@ -104,8 +106,8 @@ export function CardTypesManager({
 
             <button
               type="button"
-              onClick={() => {
-                if (confirm(`Delete "${type.name}"? Cards using it will lose their type.`)) {
+              onClick={async () => {
+                if (await confirm({ title: `Delete "${type.name}"?`, description: "Cards using it will lose their type." })) {
                   deleteCardType.mutate({ cardTypeId: type.id });
                 }
               }}
