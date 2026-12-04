@@ -189,6 +189,16 @@ both modes:
 - **post-checks**: no table loses rows, migrations are fully applied, and
   deployed functions are identical to the tested local versions.
 
+**QA accounts** (`npm run qa:account:prod`, approval key `qa-account`)
+are the only use of `SUPABASE_SECRET_KEY`. The command creates pre-confirmed
+`qa-admin@` / `qa-member@kelbara.test` logins (no email sent) and an
+isolated "Kelbara QA" workspace (`kelbara-qa`) with one board per template.
+It refuses to continue if a QA user belongs to any other workspace, or if
+that slug has non-QA members. `npm run qa:smoke:prod` then signs in
+normally, checks it is inside "Kelbara QA" before changing anything, and
+deletes the task it creates. Credentials:
+`.git/kelbara-local/qa-production.json` (mode 600, never printed).
+
 Every production operation is appended to
 `~/kelbara-backups/prod-operations.log` (JSON lines, no credentials).
 
@@ -218,7 +228,11 @@ The backup writes `roles.sql`, `schema.sql`, `data.sql` and a
   (local stack image, no ports), with matching counts. The container is
   deleted afterwards.
 
-It fails loudly if any check fails. The files contain customer data:
+It fails loudly if any check fails, and then deletes the dump files,
+keeping only `manifest.json` with the reasons: an unverified dump isn't
+a backup and shouldn't linger with customer data in it. **Retention:**
+after each verified backup, only the newest 5 verified backups per
+environment are kept. Older ones and failed attempts are removed. The files contain customer data:
 never commit, share, or load them into the dev stack (`npm run
 db:backup` exercises the same path on local data). See
 `docs/runbooks/backup-restore.md` for restoring.

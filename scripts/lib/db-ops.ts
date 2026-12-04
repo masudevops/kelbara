@@ -142,6 +142,37 @@ function verifyRestore(dir: string, expected: Map<string, number>): string[] {
   }
 }
 
+export const BACKUPS_TO_KEEP = 5;
+
+/// Retention: keeps the newest BACKUPS_TO_KEEP verified backups for a
+/// label and removes older ones, plus every failed attempt (which by
+/// then holds only its manifest). Returns the removed directory names.
+export function pruneBackups(root: string, label: string, keep = BACKUPS_TO_KEEP): string[] {
+  const dirs = fs
+    .readdirSync(root, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name.startsWith(`${label}-`))
+    .map((d) => d.name)
+    .sort()
+    .reverse();
+  const removed: string[] = [];
+  let kept = 0;
+  for (const name of dirs) {
+    let verified = false;
+    try {
+      verified = JSON.parse(fs.readFileSync(path.join(root, name, "manifest.json"), "utf8")).verified === true;
+    } catch {
+      verified = false;
+    }
+    if (verified && kept < keep) {
+      kept++;
+      continue;
+    }
+    fs.rmSync(path.join(root, name), { recursive: true, force: true });
+    removed.push(name);
+  }
+  return removed;
+}
+
 /// The data dump is one consistent snapshot taken at some moment between
 /// the "before" and "after" live counts, so on a database in use each
 /// table's dumped row count must lie within [before, after] (either order:
@@ -226,9 +257,14 @@ export async function backupDatabase(params: { label: string; directUrl: string;
   fs.writeFileSync(path.join(dir, "manifest.json"), JSON.stringify(manifest, null, 2), { mode: 0o600 });
 
   if (problems.length > 0) {
-    throw new EnvGuardError(`Backup written to ${dir} but NOT verified:\n  - ${problems.join("\n  - ")}`);
+    // An unverified dump is not a backup, and it still holds customer data:
+    // keep only the manifest (why it failed).
+    for (const f of ["roles.sql", "schema.sql", "data.sql"]) fs.rmSync(path.join(dir, f), { force: true });
+    throw new EnvGuardError(`Backup NOT verified (dump files removed; reasons in ${dir}/manifest.json):\n  - ${problems.join("\n  - ")}`);
   }
   console.log(`\n✓ Backup verified: ${expected.size} tables, ${totalRows} rows, restore-tested.\n  ${dir}`);
+  const pruned = pruneBackups(path.dirname(dir), params.label);
+  if (pruned.length > 0) console.log(`  retention: removed ${pruned.length} older backup(s)`);
   return dir;
 }
 

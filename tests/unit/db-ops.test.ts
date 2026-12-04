@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { checkDumpWithinWindow, countRowsInDataDump, resolveRlsFiles } from "../../scripts/lib/db-ops";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { checkDumpWithinWindow, countRowsInDataDump, pruneBackups, resolveRlsFiles } from "../../scripts/lib/db-ops";
 
 describe("countRowsInDataDump", () => {
   it("counts COPY rows per schema-qualified table", () => {
@@ -43,5 +46,29 @@ describe("checkDumpWithinWindow", () => {
     expect(checkDumpWithinWindow(m({ c: 7 }), m({ c: 8 }), m({ c: 6 }))).toHaveLength(1);
     expect(checkDumpWithinWindow(m({ c: 7 }), m({ c: 7 }), m({ c: 9 }))).toHaveLength(1);
     expect(checkDumpWithinWindow(m({ c: 3 }), m({ c: 3 }), m({}))).toHaveLength(1);
+  });
+});
+
+describe("pruneBackups", () => {
+  it("keeps the newest verified backups per label and removes the rest", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "kelbara-prune-"));
+    const make = (name: string, verified: boolean) => {
+      fs.mkdirSync(path.join(root, name));
+      fs.writeFileSync(path.join(root, name, "manifest.json"), JSON.stringify({ verified }));
+    };
+    for (let i = 1; i <= 7; i++) make(`production-2026-12-0${i}`, true);
+    make("production-2026-12-08", false);
+    make("local-2026-12-01", true);
+
+    const removed = pruneBackups(root, "production", 5);
+    expect(removed.sort()).toEqual(["production-2026-12-01", "production-2026-12-02", "production-2026-12-08"]);
+    expect(fs.readdirSync(root).sort()).toEqual([
+      "local-2026-12-01",
+      "production-2026-12-03",
+      "production-2026-12-04",
+      "production-2026-12-05",
+      "production-2026-12-06",
+      "production-2026-12-07",
+    ]);
   });
 });
