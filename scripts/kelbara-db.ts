@@ -186,15 +186,25 @@ function assertDestructiveLocalAllowed() {
 // Production (guarded)
 // ---------------------------------------------------------------------------
 
+/// Prisma's datasource needs `url = env("DATABASE_URL")` to resolve even
+/// though `migrate` connects through `directUrl` (DIRECT_URL). If the
+/// production file has no usable DATABASE_URL, use DIRECT_URL for both,
+/// which is what migrate would connect with anyway. Values are never printed.
+function withMigrateUrl(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (env.DATABASE_URL) return env;
+  console.log("  DATABASE_URL is not set in .env.local; Prisma migrate connects via DIRECT_URL, so using it for both.");
+  return { ...env, DATABASE_URL: env.DIRECT_URL };
+}
+
 async function prod(op: string | undefined, rest: string[]) {
   switch (op) {
     case "migrate-status": {
-      const env = await buildProductionEnv("prisma migrate status");
+      const env = withMigrateUrl(await buildProductionEnv("prisma migrate status"));
       run(bin("prisma"), ["migrate", "status"], env);
       return;
     }
     case "migrate-deploy": {
-      const env = await buildProductionEnv("prisma migrate deploy");
+      const env = withMigrateUrl(await buildProductionEnv("prisma migrate deploy"));
       run(bin("prisma"), ["migrate", "deploy"], env);
       return;
     }
