@@ -44,6 +44,8 @@ export default async function BacklogPage({
 
       <BacklogView
         boardId={boardId}
+        boardName={board.name}
+        columns={board.columns.map((c) => ({ id: c.id, name: c.name }))}
         cardTypes={cardTypes}
         members={members}
         labels={labels}

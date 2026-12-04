@@ -173,6 +173,56 @@ describe("rollup custom fields", () => {
     ).rejects.toThrow();
   });
 
+  // Epic 14: the board-wide query behind CSV export must agree with
+  // listValues (stored, FORMULA and ROLLUP values) and stay tenant-scoped.
+  it("listValuesByBoard matches listValues for every card, including computed fields", async () => {
+    const caller = callerAs(adminId);
+    const totalField = await caller.customField.createDefinition({
+      organizationId: org.id,
+      cardTypeId: taskTypeId,
+      name: "Export Total",
+      fieldType: "ROLLUP",
+      rollup: { sourceFieldId: costFieldId, aggregate: "SUM" },
+    });
+    const doubledField = await caller.customField.createDefinition({
+      organizationId: org.id,
+      cardTypeId: taskTypeId,
+      name: "Export Doubled",
+      fieldType: "FORMULA",
+      formula: { leftFieldId: costFieldId, operator: "*", right: { type: "constant", value: 2 } },
+    });
+
+    const parent = await caller.card.create({ boardId, columnId, title: "Export parent", cardTypeId: taskTypeId });
+    await caller.customField.setValue({ cardId: parent.id, fieldDefinitionId: costFieldId, value: "10" });
+    const child = await caller.card.create({ boardId, columnId, title: "Export child", cardTypeId: taskTypeId });
+    await caller.card.update({ cardId: child.id, parentCardId: parent.id });
+    await caller.customField.setValue({ cardId: child.id, fieldDefinitionId: costFieldId, value: "40" });
+
+    const board = await caller.customField.listValuesByBoard({ boardId });
+    expect(board.values[parent.id][totalField.id]).toBe("40");
+    expect(board.values[parent.id][doubledField.id]).toBe("20");
+    expect(board.definitions.map((d) => d.id)).toEqual(expect.arrayContaining([totalField.id, doubledField.id]));
+
+    // Every card on the board: same values as the per-card query.
+    const cards = await caller.card.listByBoard({ boardId });
+    for (const card of cards) {
+      const perCard = await caller.customField.listValues({ cardId: card.id });
+      const expected = Object.fromEntries(perCard.map((v) => [v.fieldDefinitionId, v.value]));
+      expect(board.values[card.id] ?? {}).toEqual(expected);
+    }
+  });
+
+  it("listValuesByBoard returns nothing to a user outside the workspace", async () => {
+    const outsider = await createTestUser(db);
+    userIds.push(outsider.id);
+    const otherOrg = await createTestOrg(db, "Rollup Export Outsider Org");
+    orgIds.push(otherOrg.id);
+    await addMember(db, otherOrg.id, outsider.id, "ADMIN");
+
+    const result = await callerAs(outsider.id).customField.listValuesByBoard({ boardId });
+    expect(result).toEqual({ definitions: [], values: {} });
+  });
+
   it("rejects directly setting a value on a rollup field", async () => {
     const caller = callerAs(adminId);
     const totalField = await caller.customField.createDefinition({

@@ -64,3 +64,7 @@ export const setCustomFieldValueSchema = z.object({
 export const listCustomFieldValuesSchema = z.object({
   cardId: z.string(),
 });
+
+export const listCustomFieldValuesByBoardSchema = z.object({
+  boardId: z.string(),
+});

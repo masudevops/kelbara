@@ -1,14 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { SlidersHorizontal, ArrowUpDown, Ban } from "lucide-react";
+import { SlidersHorizontal, ArrowUpDown, Ban, Download } from "lucide-react";
 import { trpc } from "@/trpc/client";
 import { useRealtimeBoard } from "@/hooks/useRealtimeBoard";
 import { CardDetailPanel } from "@/components/card-detail/CardDetailPanel";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { assigneeName } from "./assignees";
+import { backlogFileName, buildBacklogRows } from "./backlogCsv";
 import { PRIORITY_META } from "./types";
 import type { CardTypeOption, MemberOption, LabelOption, ContactOption } from "./types";
 
@@ -18,12 +21,16 @@ const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, L
 
 export function BacklogView({
   boardId,
+  boardName,
+  columns,
   cardTypes,
   members,
   labels,
   contacts,
 }: {
   boardId: string;
+  boardName: string;
+  columns: { id: string; name: string }[];
   cardTypes: CardTypeOption[];
   members: MemberOption[];
   labels: LabelOption[];
@@ -70,6 +77,31 @@ export function BacklogView({
       return a.title.localeCompare(b.title);
     });
   }, [cards, assigneeFilter, priorityFilter, labelFilter, blockedOnly, sortKey]);
+
+  // Exports exactly what's on screen (current filters + sort). Custom
+  // field values aren't part of listByBoard, so they're fetched in one
+  // board-wide query only when someone actually exports.
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  async function handleExport() {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const { definitions, values } = await utils.customField.listValuesByBoard.fetch({ boardId });
+      const rows = buildBacklogRows({
+        cards: filtered,
+        columnNames: Object.fromEntries(columns.map((c) => [c.id, c.name])),
+        cardTypes,
+        fields: definitions,
+        fieldValues: values,
+      });
+      downloadCsv(backlogFileName(boardName), toCsv(rows));
+    } catch {
+      setExportError("Export failed. Try again.");
+    } finally {
+      setExporting(false);
+    }
+  }
 
   return (
     <div>
@@ -126,8 +158,22 @@ export function BacklogView({
             <option value="dueDate">Sort: Due date</option>
             <option value="title">Sort: Title</option>
           </Select>
+          <Button
+            variant="secondary"
+            onClick={handleExport}
+            disabled={exporting || filtered.length === 0}
+            title="Download the cards shown below as a CSV file"
+          >
+            <Download className="h-4 w-4" />
+            {exporting ? "Exporting…" : "Export CSV"}
+          </Button>
         </div>
       </div>
+      {exportError && (
+        <p role="alert" className="mb-3 text-sm text-[#C1440E] dark:text-[#E8703A]">
+          {exportError}
+        </p>
+      )}
 
       <div className="relative">
         <div className="thin-scrollbar overflow-x-auto rounded-md border border-[#D3DBD8] dark:border-[#23414F]">

@@ -54,6 +54,7 @@ A running list of what's actually built and verified vs. what's planned. Update 
 
 ### Backlog & filters
 - Per-board backlog view: every card on the board as a filterable/sortable table (filter by assignee, priority, label, blocked status; sort by priority/due date/title) — click a row to open the same card detail panel
+- **CSV export** of the backlog as currently filtered/sorted, including custom, formula and rollup field values (Epic 14)
 
 ### Dashboard
 - Per-board open/blocked/overdue counts on the workspace home page
@@ -107,7 +108,6 @@ Not a commitment — flagging where a "best of both" idea could genuinely improv
 
 - Due-date reminders in the activity feed / email (assignment and comment notifications exist; a due-date reminder needs a scheduled job, not just an event trigger, which the current notification system doesn't have)
 - Time tracking (estimated vs. actual)
-- CSV export of a board/backlog
 - Sprint/cycle grouping for the IT template (start/end dates, burndown-lite view)
 - Inspection/sign-off workflow for the Construction template (a named approver must sign off before a card reaches "Complete" — the schema already has the columns for this, `Card.approverId`/`approvedAt`, unused until this ships)
 - Lightweight wiki module (markdown pages per workspace, opt-in)
