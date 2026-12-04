@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, Ban, ChevronDown, ChevronRight, Columns3, Search, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Ban, ChevronDown, ChevronRight, Columns3, Download, Search, Upload, X } from "lucide-react";
 import { trpc } from "@/trpc/client";
 import { useRealtimeBoard } from "@/hooks/useRealtimeBoard";
 import { CardDetailPanel } from "@/components/card-detail/CardDetailPanel";
@@ -12,9 +12,12 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useToast } from "@/components/ui/toast";
+import { downloadCsv, toCsv } from "@/lib/csv";
 import { prefKey, usePref } from "@/lib/prefs";
 import { cn } from "@/lib/utils";
 import { assigneeName, collaborators } from "./assignees";
+import { backlogFileName, buildBacklogRows } from "./backlogCsv";
+import { CsvImportDialog } from "./CsvImportDialog";
 import { BoardFilterBar, EMPTY_BOARD_FILTERS, hasActiveFilters, matchesOwner, type BoardFilters } from "./BoardFilterBar";
 import {
   BUILTIN_COLUMNS,
@@ -50,6 +53,7 @@ const isoDay = (d: Date | null) => (d ? new Date(d).toISOString().slice(0, 10) :
 /// so changes show up there (and in other open tabs, via realtime) at once.
 export function ListView({
   boardId,
+  boardName,
   statuses,
   cardTypes,
   members,
@@ -58,6 +62,7 @@ export function ListView({
   canEdit,
 }: {
   boardId: string;
+  boardName: string;
   statuses: Status[];
   cardTypes: CardTypeOption[];
   members: MemberOption[];
@@ -91,6 +96,7 @@ export function ListView({
   // Stable, so the menu takes focus once when it opens, not on every render.
   const focusOnMount = useCallback((el: HTMLElement | null) => el?.focus(), []);
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
 
   const allColumns = useMemo(
     () => [...BUILTIN_COLUMNS, ...customFieldColumns(custom?.definitions ?? [], cardTypes)],
@@ -181,6 +187,19 @@ export function ListView({
       failed ? "error" : "success",
     );
     refresh();
+  }
+
+  // Exports the selected tasks, or everything shown (filters + sort), in the
+  // same format the importer reads back.
+  function exportCsv() {
+    const rows = buildBacklogRows({
+      cards: selectedVisible.length ? selectedVisible : visibleCards,
+      columnNames: Object.fromEntries(statuses.map((s) => [s.id, s.name])),
+      cardTypes,
+      fields: custom?.definitions ?? [],
+      fieldValues: custom?.values ?? {},
+    });
+    downloadCsv(backlogFileName(boardName), toCsv(rows));
   }
 
   // ── Column resizing ──
@@ -470,6 +489,21 @@ export function ListView({
               <option value="type">Type</option>
             </Select>
           </label>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={exportCsv}
+            title={selectedVisible.length ? "Export the selected tasks" : "Export the tasks shown"}
+          >
+            <Download className="h-4 w-4" />
+            Export{selectedVisible.length ? ` (${selectedVisible.length})` : ""}
+          </Button>
+          {canEdit && (
+            <Button type="button" variant="secondary" onClick={() => setImporting(true)}>
+              <Upload className="h-4 w-4" />
+              Import
+            </Button>
+          )}
           <div className="relative">
             <Button
               type="button"
@@ -760,6 +794,18 @@ export function ListView({
         {visibleCards.length} of {cards.length} task{cards.length === 1 ? "" : "s"}
         {canEdit && " · Click a cell to edit; labels, collaborators and fields are edited in the task panel."}
       </p>
+
+      {importing && (
+        <CsvImportDialog
+          boardId={boardId}
+          onClose={() => setImporting(false)}
+          onImported={(n) => {
+            setImporting(false);
+            toast(`Imported ${n} task${n === 1 ? "" : "s"}.`, "success");
+            refresh();
+          }}
+        />
+      )}
 
       {openCardId && (
         <CardDetailPanel

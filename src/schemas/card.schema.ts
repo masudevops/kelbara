@@ -43,6 +43,35 @@ export const setCardOwnerSchema = z.object({
   ownerId: z.string().nullable(),
 });
 
+/// CSV import (roadmap 2.8). Rows are parsed and mapped in the browser;
+/// the server validates every row again and writes all or nothing.
+const importCell = z.string().max(10_000).optional();
+export const importCardsSchema = z.object({
+  boardId: z.string(),
+  /// true = validate only (the preview step).
+  dryRun: z.boolean(),
+  rows: z
+    .array(
+      z.object({
+        title: importCell,
+        status: importCell,
+        type: importCell,
+        priority: importCell,
+        owner: importCell,
+        assignees: importCell,
+        labels: importCell,
+        startDate: importCell,
+        dueDate: importCell,
+        blocked: importCell,
+        blockedReason: importCell,
+        location: importCell,
+        description: importCell,
+      }),
+    )
+    .min(1, "The file has no rows.")
+    .max(200, "Import up to 200 tasks at a time."),
+});
+
 export const moveCardSchema = z.object({
   cardId: z.string(),
   columnId: z.string(),

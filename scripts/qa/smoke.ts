@@ -286,6 +286,20 @@ async function main() {
       });
     }
 
+    // Validation only ("Check file"): nothing is written to the QA board.
+    await check("CSV import check (no write)", async () => {
+      await page.goto(`${boardUrl}/list`);
+      await page.getByRole("button", { name: "Import", exact: true }).click();
+      await page.getByLabel("CSV file").setInputFiles({
+        name: "qa-import.csv",
+        mimeType: "text/csv",
+        buffer: Buffer.from("Title,Priority\nQA import check,High\n"),
+      });
+      await page.getByRole("button", { name: "Check file" }).click();
+      await page.getByText("The task is ready to import.").waitFor({ timeout: 30000 });
+      await page.getByRole("dialog", { name: "Import tasks from CSV" }).getByRole("button", { name: "Cancel" }).click();
+    });
+
     await check("archive + permanent delete (cleanup)", async () => {
       await page.goto(boardUrl);
       const card = page.locator("[role=button]", { hasText: edited }).first();
