@@ -43,6 +43,11 @@
   --color-danger: #c1440e;
   --color-success: #0f7a5c;
   --color-violet: #6554c0;
+  /* Priority text colours: AA contrast on surface in each theme. */
+  --priority-low: #55707d;
+  --priority-medium: #1d5c8a;
+  --priority-high: #9c5a1a;
+  --priority-urgent: #c1440e;
 }
 
 .dark {
@@ -57,6 +62,10 @@
   --color-danger: #e8703a;
   --color-success: #3fbf95;
   --color-violet: #8777d9;
+  --priority-low: #8fa8b3;
+  --priority-medium: #5fb4e0;
+  --priority-high: #e8a24a;
+  --priority-urgent: #e8703a;
 }
 
 @keyframes fade-up {
