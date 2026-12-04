@@ -7,7 +7,7 @@
 /// clone's shared state (scripts/lib/qa.ts) and never printed.
 import os from "node:os";
 import path from "node:path";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { readQaCredentials, QA_RESTRICTED_BOARD, QA_RESTRICTED_CARD, QA_WORKSPACE, type QaTarget } from "../lib/qa";
 
 const target = (process.argv[2] ?? "local") as QaTarget;
@@ -34,6 +34,22 @@ async function awaitSignedIn(page: Page) {
   const limited = page.getByText(/Too many requests/);
   await Promise.race([page.waitForURL(/\/w\/[^/]+/, { timeout: 30000 }), limited.waitFor({ timeout: 30000 })]);
   if (await limited.isVisible()) throw new Error(`login rate-limited: ${await limited.innerText()}`);
+}
+
+/// The "⋯" menu only shows on hover; re-hover until it's there, so a
+/// late layout shift (realtime refresh, another card) doesn't flake.
+async function openCardActions(page: Page, card: Locator, title: string) {
+  const button = page.getByRole("button", { name: `Actions for "${title}"`, exact: true });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await card.scrollIntoViewIfNeeded();
+    await card.hover();
+    if (await button.isVisible()) {
+      await button.click();
+      return;
+    }
+    await page.waitForTimeout(500);
+  }
+  await button.click({ timeout: 5000 });
 }
 
 async function check(name: string, fn: () => Promise<string | void>) {
@@ -264,8 +280,7 @@ async function main() {
       await page.goto(boardUrl);
       const card = page.locator("[role=button]", { hasText: edited }).first();
       await card.waitFor({ timeout: 30000 });
-      await card.hover();
-      await page.getByRole("button", { name: `Actions for "${edited}"`, exact: true }).click();
+      await openCardActions(page, card, edited);
       await page.getByRole("menuitem", { name: /High/ }).click();
       await page.waitForTimeout(1000);
       if (!(await card.innerText()).includes("High")) throw new Error("priority didn't change");
@@ -303,8 +318,7 @@ async function main() {
     await check("archive + permanent delete (cleanup)", async () => {
       await page.goto(boardUrl);
       const card = page.locator("[role=button]", { hasText: edited }).first();
-      await card.hover();
-      await page.getByRole("button", { name: `Actions for "${edited}"`, exact: true }).click();
+      await openCardActions(page, card, edited);
       await page.getByRole("menuitem", { name: "Archive" }).click();
       await page.getByText(/Archived "/).waitFor({ timeout: 15000 });
       await page.goto(`${boardUrl}/settings#archived`);
