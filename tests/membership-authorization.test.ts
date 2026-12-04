@@ -127,4 +127,21 @@ describe("membership authorization", () => {
     const archived = await callerAs(admin.id).board.archive({ boardId: board.id });
     expect(archived.archivedAt).not.toBeNull();
   });
+
+  it("a member can't promote themselves to admin through another workspace they own", async () => {
+    // The member creates their own workspace (they're admin there)...
+    const own = await callerAs(member.id).organization.create({ name: `Attacker Org ${Date.now()}` });
+    orgIds.push(own.id);
+    // ...and tries to promote their membership in the victim workspace,
+    // passing their own workspace as the one they're admin of.
+    await expect(
+      callerAs(member.id).membership.updateRole({
+        organizationId: own.id,
+        membershipId: memberMembershipId,
+        role: "ADMIN",
+      }),
+    ).rejects.toThrow(/NOT_FOUND/);
+    const { rows } = await db.query("select role from memberships where id = $1", [memberMembershipId]);
+    expect(rows[0].role).toBe("MEMBER");
+  });
 });
