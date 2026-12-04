@@ -594,6 +594,39 @@ export async function setCardAssignees(
   return { addedUserIds };
 }
 
+/// Sets (or clears) the card's responsible owner (roadmap 2.4). The owner
+/// is always an assignee: someone not yet assigned is added first. Returns
+/// whether that happened, so the caller can notify them.
+export async function setCardOwner(
+  db: Prisma.TransactionClient,
+  params: { organizationId: string; actorId: string; cardId: string; ownerId: string | null },
+) {
+  const [{ board_id: boardId, owner_id: previous }] = await db.$queryRaw<{ board_id: string; owner_id: string | null }[]>`
+    select board_id, owner_id from cards where id = ${params.cardId} for update`;
+  let assigned = false;
+  if (params.ownerId) {
+    const existing = await db.cardAssignee.findFirst({ where: { cardId: params.cardId, userId: params.ownerId } });
+    if (!existing) {
+      await db.cardAssignee.create({
+        data: { organizationId: params.organizationId, boardId, cardId: params.cardId, userId: params.ownerId },
+      });
+      assigned = true;
+    }
+  }
+  if (previous === params.ownerId) return { assigned, changed: false };
+  await db.card.update({ where: { id: params.cardId }, data: { ownerId: params.ownerId } });
+  await writeAuditLog(db, {
+    organizationId: params.organizationId,
+    actorId: params.actorId,
+    action: "CARD_UPDATED",
+    entityType: "card",
+    entityId: params.cardId,
+    cardId: params.cardId,
+    metadata: { ownerId: params.ownerId, previousOwnerId: previous },
+  });
+  return { assigned, changed: true };
+}
+
 /// Names (or clears) the card's approver. Any change resets an existing
 /// sign-off — an approval belongs to the person who gave it. Returns
 /// whether a new approver was set, so the router can notify them.

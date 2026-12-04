@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, ChevronDown, CornerLeftUp, Copy, CheckCircle2, Circle, Paperclip, History, BadgeCheck } from "lucide-react";
+import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, ChevronDown, CornerLeftUp, Copy, CheckCircle2, Circle, Paperclip, History, BadgeCheck, UserCheck } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -254,6 +254,32 @@ export function CardDetailPanel({
   });
   const setAssignees = trpc.card.setAssignees.useMutation({
     onError: (err) => {
+      reportFailure(err);
+      const current = utils.card.byId.getData({ cardId });
+      if (current) {
+        setAssigneesDraft(
+          current.assignees.map((a) => (a.user ? { userId: a.user.id } : { contactId: a.contact!.id })),
+        );
+      }
+    },
+    onSettled: invalidateCard,
+  });
+  // Responsible owner (roadmap 2.4). The server also assigns the owner, so
+  // the assignee draft gains them straight away.
+  const setOwner = trpc.card.setOwner.useMutation({
+    onMutate: (input) => {
+      if (input.ownerId && !assigneesDraft.some((a) => a.userId === input.ownerId)) {
+        setAssigneesDraft((prev) => [...prev, { userId: input.ownerId! }]);
+      }
+      const member = members.find((m) => m.userId === input.ownerId);
+      return patchCachedCard((c) => ({
+        ...c,
+        ownerId: input.ownerId,
+        owner: member ? { id: member.userId, fullName: member.fullName, email: member.email } : null,
+      }));
+    },
+    onError: (err, _input, context) => {
+      restoreCachedCard(context);
       reportFailure(err);
       const current = utils.card.byId.getData({ cardId });
       if (current) {
@@ -746,11 +772,35 @@ export function CardDetailPanel({
             </div>
           </div>
 
-          {/* Assignees */}
+          {/* Owner (roadmap 2.4): primary accountability. */}
+          <div>
+            <Label className="flex items-center gap-1.5" htmlFor="card-owner">
+              <UserCheck className="h-3.5 w-3.5" />
+              Owner
+            </Label>
+            {readOnly ? (
+              <p className="text-sm text-ink">{card.owner ? (card.owner.fullName ?? card.owner.email) : "No owner"}</p>
+            ) : (
+              <Select
+                id="card-owner"
+                value={card.ownerId ?? ""}
+                onChange={(e) => setOwner.mutate({ cardId, ownerId: e.target.value || null })}
+              >
+                <option value="">No owner</option>
+                {members.map((m) => (
+                  <option key={m.userId} value={m.userId}>
+                    {memberLabel(m)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </div>
+
+          {/* Assignees: the owner plus collaborators. */}
           <div>
             <Label className="flex items-center gap-1.5">
               <User className="h-3.5 w-3.5" />
-              Assignees
+              Owner &amp; collaborators
             </Label>
             <AssigneePicker
               members={members}

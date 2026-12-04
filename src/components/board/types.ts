@@ -24,6 +24,9 @@ export type BoardCard = {
     user: { id: string; email: string; fullName: string | null } | null;
     contact: { id: string; name: string } | null;
   }[];
+  /// Responsible owner (roadmap 2.4): one of `assignees`; the rest are
+  /// collaborators.
+  owner: { id: string; email: string; fullName: string | null } | null;
   labels: { label: { id: string; name: string; color: string } }[];
   checklistItems: { id: string; text: string; isDone: boolean }[];
   _count: { comments: number; attachments: number };

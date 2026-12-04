@@ -166,6 +166,7 @@ model User {
   /// current multi-assignee relation.
   assignedCards      Card[]             @relation("CardAssignee")
   cardsToApprove     Card[]             @relation("CardApprover")
+  ownedCards         Card[]             @relation("CardOwner")
   automationTargets  Automation[]       @relation("AutomationActionUser")
   cardAssignments    CardAssignee[]
   comments           Comment[]
@@ -596,6 +597,10 @@ model Card {
   approverId String?   @map("approver_id")
   approvedAt DateTime? @map("approved_at")
 
+  /// Primary responsible owner (roadmap 2.4). Always one of the card's
+  /// assignees (DB-enforced); the other assignees are collaborators.
+  ownerId String? @map("owner_id")
+
   archivedAt  DateTime? @map("archived_at")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
@@ -611,6 +616,7 @@ model Card {
   children        Card[]       @relation("CardParent")
   blockedByCard   Card?        @relation("CardBlockedBy", fields: [blockedByCardId], references: [id], onDelete: SetNull)
   approver        User?        @relation("CardApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  owner           User?        @relation("CardOwner", fields: [ownerId], references: [id], onDelete: SetNull)
   blocking        Card[]       @relation("CardBlockedBy")
 
   labels            CardLabel[]
@@ -633,6 +639,7 @@ model Card {
   @@index([parentCardId])
   @@index([blockedByCardId])
   @@index([approverId])
+  @@index([ownerId])
   @@index([organizationId, isBlocked])
   @@index([organizationId, dueDate])
   @@map("cards")

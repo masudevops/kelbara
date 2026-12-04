@@ -61,6 +61,7 @@ const card = (overrides: Partial<BoardCard> = {}): BoardCard => ({
   ],
   _count: { comments: 3, attachments: 0 },
   key: "CON-007",
+  owner: { id: "u1", email: "ana@example.com", fullName: "Ana" },
   number: 7,
   parent: null,
   approverId: null,
@@ -96,6 +97,7 @@ describe("buildBacklogRows", () => {
     expect(get("ID")).toBe("CON-007");
     expect(get("Status")).toBe("In Progress");
     expect(get("Priority")).toBe("High");
+    expect(get("Owner")).toBe("Ana");
     expect(get("Assignees")).toBe("Ana; Acme Concrete (contact)");
     expect(get("Labels")).toBe("Site");
     expect(get("Due date")).toBe("2026-12-10");

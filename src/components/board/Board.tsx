@@ -25,7 +25,7 @@ import type { QuickAction } from "./CardQuickActions";
 import { BOARD_REFRESH_EVENT } from "./BoardHeader";
 import { parseIdList, prefKey, toggleId, usePref } from "@/lib/prefs";
 import { BoardProgressBar } from "./BoardProgressBar";
-import { BoardFilterBar, EMPTY_BOARD_FILTERS, hasActiveFilters, type BoardFilters } from "./BoardFilterBar";
+import { BoardFilterBar, EMPTY_BOARD_FILTERS, hasActiveFilters, matchesOwner, type BoardFilters } from "./BoardFilterBar";
 import {
   computeBands,
   groupCardsByBand,
@@ -143,6 +143,7 @@ export function Board({
         ...col,
         cards: col.cards.filter((card) => {
           if (filters.assigneeId && !card.assignees.some((a) => a.user?.id === filters.assigneeId)) return false;
+          if (!matchesOwner(card, filters.ownerId)) return false;
           if (filters.cardTypeId && card.cardType?.id !== filters.cardTypeId) return false;
           if (filters.priority && card.priority !== filters.priority) return false;
           if (filters.labelId && !card.labels.some(({ label }) => label.id === filters.labelId)) return false;
@@ -482,6 +483,7 @@ export function Board({
             className="w-auto"
           >
             <option value="none">None</option>
+            <option value="owner">Owner</option>
             <option value="assignee">Assignee</option>
             <option value="priority">Priority</option>
             <option value="type">Type</option>
@@ -540,6 +542,7 @@ export function Board({
                   className="w-auto"
                 >
                   <option value="none">None</option>
+                  <option value="owner">Owner</option>
                   <option value="assignee">Assignee</option>
                   <option value="priority">Priority</option>
                   <option value="type">Type</option>

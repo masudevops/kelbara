@@ -2,11 +2,12 @@ import type { BoardCard } from "./types";
 import { PRIORITY_META } from "./types";
 import { assigneeId, assigneeName } from "./assignees";
 
-export type GroupBy = "none" | "assignee" | "priority" | "type";
+export type GroupBy = "none" | "owner" | "assignee" | "priority" | "type";
 
 export type Band = { key: string; label: string };
 
 const UNASSIGNED_KEY = "__unassigned__";
+const NO_OWNER_KEY = "__no_owner__";
 const NO_TYPE_KEY = "__none__";
 const PRIORITY_ORDER = ["URGENT", "HIGH", "MEDIUM", "LOW"] as const;
 
@@ -19,6 +20,8 @@ const PRIORITY_ORDER = ["URGENT", "HIGH", "MEDIUM", "LOW"] as const;
 // rendering in more than one place at once.
 function bandKeyFor(card: BoardCard, groupBy: GroupBy): string {
   switch (groupBy) {
+    case "owner":
+      return card.owner?.id ?? NO_OWNER_KEY;
     case "assignee":
       return card.assignees.length > 0 ? assigneeId(card.assignees[0]) : UNASSIGNED_KEY;
     case "priority":
@@ -43,7 +46,9 @@ export function computeBands(allCards: BoardCard[], groupBy: GroupBy): Band[] {
 
   const labels = new Map<string, string>();
   for (const card of allCards) {
-    if (groupBy === "assignee" && card.assignees.length > 0) {
+    if (groupBy === "owner" && card.owner) {
+      labels.set(card.owner.id, card.owner.fullName ?? card.owner.email);
+    } else if (groupBy === "assignee" && card.assignees.length > 0) {
       const first = card.assignees[0];
       labels.set(assigneeId(first), assigneeName(first));
     } else if (groupBy === "type" && card.cardType) {
@@ -55,7 +60,13 @@ export function computeBands(allCards: BoardCard[], groupBy: GroupBy): Band[] {
     .sort((a, b) => a[1].localeCompare(b[1]))
     .map(([key, label]) => ({ key, label }));
 
-  bands.push(groupBy === "assignee" ? { key: UNASSIGNED_KEY, label: "Unassigned" } : { key: NO_TYPE_KEY, label: "No type" });
+  bands.push(
+    groupBy === "owner"
+      ? { key: NO_OWNER_KEY, label: "No owner" }
+      : groupBy === "assignee"
+        ? { key: UNASSIGNED_KEY, label: "Unassigned" }
+        : { key: NO_TYPE_KEY, label: "No type" },
+  );
   return bands;
 }
 
@@ -102,7 +113,7 @@ export function subscribeToGroupBy(callback: () => void) {
 
 export function getStoredGroupBy(boardId: string): GroupBy {
   const saved = localStorage.getItem(`${GROUP_BY_STORAGE_PREFIX}${boardId}`);
-  return saved === "assignee" || saved === "priority" || saved === "type" ? saved : "none";
+  return saved === "owner" || saved === "assignee" || saved === "priority" || saved === "type" ? saved : "none";
 }
 
 export function getStoredGroupByServerSnapshot(): GroupBy {
