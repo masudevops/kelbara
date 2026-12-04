@@ -226,6 +226,7 @@ async function main() {
         "011_due_reminders.sql",
         "012_automation_runs.sql",
         "014_storage_board_access.sql",
+      "015_membership_admin_updates.sql",
       ]) {
         const sql = fs.readFileSync(path.join(RLS_DIR, file), "utf8");
         await admin.query(sql);
