@@ -557,7 +557,7 @@ dropping it isn't required for any app version.
 - Needs changes in `prisma/rls/` (owner approval required) and a
   tenant/board isolation test per table.
 
-### T1 — Template versioning & opt-in upgrades (design)
+### T1 — Template versioning & opt-in upgrades (design; superseded by 3.7)
 
 - Each code template gets `version: number`; seeded rows record
   `WorkflowTemplate.sourceVersion` (additive, nullable → existing rows = 1).
@@ -620,14 +620,17 @@ DB = database impact (None / Additive migration / Data backfill).
 
 ### Phase 3 — Templates (P3)
 
+**Status (2026-12-05):** 3.1–3.7 implemented in one release (see release log). System templates are versioned specs in `src/server/templates` (v2). Existing boards and workspace templates are unchanged, and nothing upgrades automatically: 5Spice boards stay as they are unless a board manager reviews and applies an update.
+
 | ID | Feature | Existing | Proposed | Deps | DB | Impl |
 |---|---|---|---|---|---|---|
-| 3.1 | Template architecture | 🟡 data-driven rows for columns + card types | Extend `WorkflowTemplate` with: column `statusCategory`, card-type custom-field definitions, workstreams, default view, icon, use cases. TS seed files stay the spec | 1.2b, 2.3 | Additive (template tables) | ⏸ |
-| 3.2 | Construction template | 🟡 6 columns incl. combined Blocked/Inspection & Punch List columns; 3 card types | New-board defaults per brief (5 columns, 10 types, type-scoped optional fields). Existing boards untouched. Existing orgs' built-in row: update only on approval (A6) | 3.1 | Template-row data update | ⏸ |
-| 3.3 | Software template | 🟡 6 columns, 3 types | Columns/types per brief; story points/sprint/severity/etc. as optional custom fields. **No sprint entity** — explicitly excluded by `docs/roadmap/README.md`; revisit separately | 3.1 | Template-row data update | ⏸ |
-| 3.4 | General PM template | 🟡 4 columns, 3 types | Add Meeting/Decision/Approval/Deliverable types + optional fields | 3.1 | Template-row data update | ⏸ |
-| 3.5 | Blank | ✅ | Better empty-board onboarding (suggest columns inline) | 1.4 | None | ⬜ |
-| 3.6 | New Board UX | 🟡 template cards, "Sprint Board" placeholder | Column/type preview, use cases, context placeholder, optional prefix/description | 2.2 | None | ⬜ |
+| 3.1 | Template architecture | ✅ | Spec = workflow columns with categories, task types, workstreams, custom fields (optionally per task type), default labels, suggested prefix, optional sign-off, use case, description, default view; versioned in code. Workspace templates store the same shape in `workflow_templates.spec`; legacy rows fall back to their columns/card-type tables. `src/server/templates/plan.ts` (pure): resolve, choices, field placement, upgrade plan. Shared components never branch on a template key | 1.2b, 2.3 | Additive: `boards.template_version`, `workflow_templates.spec`; RLS 018 `app.suggest_board_prefix` | ✅ |
+| 3.2 | Construction template | ✅ | v2: Backlog → Scheduled → In Progress → Inspection / Review → Complete (sign-off, optional at creation). 9 task types incl. Punch List as a type (not a column), RFI, Submittal, Change Order. 7 workstreams. Fields: Contractor / Vendor, Estimated / Actual Cost (cost-bearing types), Permit Reference (Permit), Inspection Reference (Inspection); location uses the built-in Location field. Prefix CON. Labels: Safety, Weather delay | 3.1 | None (code) | ✅ |
+| 3.3 | Software template | ✅ | "Software Development" v2: Backlog → To Do → In Progress → Code Review → QA / Testing → Done. 8 types (Epic, Story, Feature, Bug, Task, Improvement, Technical Debt, Incident). 5 workstreams. Fields: Story Points, Environment (select), Release Version, Repository, Pull Request URL, each on the relevant types. Prefix DEV. **No sprints** | 3.1 | None (code) | ✅ |
+| 3.4 | General PM template | ✅ | v2: To Do → In Progress → Review → Done. 7 types (Task, Milestone, Meeting, Decision, Issue, Approval, Deliverable). Workstreams Planning / Execution / Operations. Fields: Stakeholder, Estimated Effort, Deliverable Reference. Prefix PRJ. Label: Risk | 3.1 | None (code) | ✅ |
+| 3.5 | Blank | ✅ | Creates nothing (no columns, types, workstreams, labels or fields); prefix derived from the board name by the existing trigger. Inline column suggestions on an empty board are deferred to Phase 4 onboarding (4.8) | 1.4 | None | ✅ |
+| 3.6 | New Board UX | ✅ | Template cards with use case; preview of description, workflow (sign-off marked), task types, workstreams and fields (with the types each applies to); options: add workstreams / fields / labels, require sign-off; task-ID prefix with live suggestion (editable, must be free). Opens the template's default view. Workspace templates listed (deletable); seeded built-in rows superseded by the system templates | 2.2 | None | ✅ |
+| 3.7 | Versioning & upgrades | ✅ | Boards record `template_key` + `template_version` (older boards made from a workspace's built-in row count as v1). Board settings → Template: preview, then explicit apply. Adds only missing task types, workstreams, fields (per type) and workspace labels (matched by name, ignoring case); fills unset column categories only where the open/closed meaning agrees; never renames, removes or changes anything and never adds workflow columns (listed as differences); idempotent; needs configure access. Supersedes the T1 design | 3.1 | Additive | ✅ |
 
 ### Phase 4 — Enterprise SaaS Branding, Website & Product Design (P4)
 
@@ -676,6 +679,7 @@ the public website and the authenticated app meet the approved standard.
 | 4.10 | SEO, performance & social sharing | Titles, meta descriptions, Open Graph, branded social images, sitemap, robots, canonical URLs, semantic HTML, appropriate structured data, image and font optimisation, Core Web Vitals, mobile performance, bundle size, public site speed. Authenticated workspace content never indexed. No paid analytics or third-party bloat | None | ⬜ |
 | 4.11 | **Brand & design approval (checkpoint)** | Proposal for the owner's review, with real mockups or a local prototype where practical: 1 competitive analysis · 2 current design audit · 3 three logo concepts · 4 recommended logo and wordmark · 5 colour palette · 6 typography · 7 messaging and tagline · 8 desktop landing mockup · 9 mobile landing mockup · 10 nav and sitemap · 11 dashboard mockup · 12 Kanban mockup · 13 List mockup · 14 task panel direction · 15 login/signup direction · 16 light/dark examples · 17 before/after comparisons. One cohesive recommended direction, with the reasoning. **The only extra approval checkpoint**: after approval, implementation continues autonomously unless a release-policy exception applies | None | ⏸ approval |
 | 4.12 | Implementation, validation & release | After 4.11 approval: design system → brand assets → public site and content → product demos → app refresh → auth and onboarding → accessibility and performance. Visual and functional regression; desktop, tablet and mobile; light and dark; customer functionality verified; authenticated prod smoke; public nav, metadata and conversion checks. Incremental releases through the standard workflow (implement, test, commit, PR, merge, deploy, validate, update roadmap), keeping the backup, migration and security safeguards | None expected | ⬜ |
+| 4.13 | Workspace administration & settings redesign | Turn Workspace Settings (today mostly rename) into a central admin area like Jira, Asana and Monday.com. **Sections:** General (name, logo, description, URL); Preferences (time zone, date format, start of week); Members & Access (members, invitations, roles); Boards (active, archived, restricted); Templates (workspace templates, defaults); Labels (central management); Notifications (reminders, defaults); Security (access controls, invitation policy); Activity Log (searchable admin audit history); Data & Storage (usage, attachments, exports); Advanced (ownership transfer, archiving, deletion safeguards). **Design:** own settings navigation, consistent section layouts, clear headings and descriptions, proper forms, logo and identity, save/cancel where needed, unsaved-change protection, responsive, light/dark, role-based visibility, clear confirmations for destructive actions. **Architecture:** Personal, Workspace and Board settings clearly separated; delivered within the 4.12 incremental releases. Audit and reuse existing APIs, permissions, components and tables; don't duplicate. Tag each item visual-only vs migration / new backend. **Phase 4 priorities:** branding (logo, description), regional preferences, centralised admin, consolidating existing settings. Larger backend work moves to Phase 5/6 (see 5.7, 6.6). Regional preferences must be honoured by dashboards, calendars, due dates and scheduled reminders. Storage metrics never expose other workspaces. Included in the 4.11 design proposal | Additive expected (workspace logo, description, time zone, date format, week start) | ⬜ |
 
 **Quality bar at completion.** Credible commercial SaaS with a distinctive,
 recognisable brand. Its value is clear to first-time visitors and shown
@@ -694,17 +698,19 @@ free.
 | 5.3 | Board reporting | 🟡 progress bar only | Status/workstream/owner breakdowns from live data; trends need history (AuditLog CARD_MOVED) | None | ⬜ |
 | 5.4 | Timeline | 🟡 bars on date axis | Dependency lines, grouping, today line, zoom, unscheduled tray | None | ⬜ |
 | 5.5 | Budget | 🟡 NUMBER/FORMULA/ROLLUP fields can already model cost | Board-level cost summary over designated fields; admin-only visibility needs a field-level permission flag | Additive | ⬜ |
-| 5.6 | Custom templates | 🟡 Save-as-template (columns + types) | Include fields/workstreams/view prefs once 3.1 lands | via 3.1 | ⬜ |
+| 5.6 | Custom templates | ✅ via 3.1 (categories, workstreams, fields); view prefs still open | Include fields/workstreams/view prefs once 3.1 lands | via 3.1 | ⬜ |
+| 5.7 | Workspace admin, backend-heavy parts (from 4.13) | ❌ | Invitation policies (domain allow-list, who may invite), workspace notification defaults, searchable admin activity log over AuditLog, ownership transfer, workspace archive/delete with safeguards, data export | Additive | ⬜ |
 
 ### Phase 6 — Production maturity (continuous; previously Phase 5)
 
 | ID | Item | Status |
 |---|---|---|
-| 5.1 | Security: tenant isolation tests per new table; markdown is `react-markdown` without raw HTML (safe default URL transform) ✅; CSV formula guard ✅; consider admin-only or creator-only hard delete (A9) | ongoing |
-| 5.2 | DB safety: additive migrations only, migration files written but **never applied without approval**; no template auto-replacement on existing boards | ongoing |
-| 5.3 | Performance: SQL aggregation for dashboard (A5); List view virtualization if boards exceed ~500 cards | ⬜ |
-| 5.4 | A11y: status/priority never colour-only; keyboard dnd already announced; menus need focus management | ongoing |
-| 5.5 | Tests: fix A4; integration tests per migration; Playwright lifecycle E2E (not yet in repo) | ⬜ |
+| 6.1 | Security: tenant isolation tests per new table; markdown is `react-markdown` without raw HTML (safe default URL transform) ✅; CSV formula guard ✅; consider admin-only or creator-only hard delete (A9) | ongoing |
+| 6.2 | DB safety: additive migrations only, migration files written but **never applied without approval**; no template auto-replacement on existing boards | ongoing |
+| 6.3 | Performance: SQL aggregation for dashboard (A5); List view virtualization if boards exceed ~500 cards | ⬜ |
+| 6.4 | A11y: status/priority never colour-only; keyboard dnd already announced; menus need focus management | ongoing |
+| 6.5 | Tests: fix A4; integration tests per migration; Playwright lifecycle E2E (not yet in repo) | ⬜ |
+| 6.6 | Workspace storage & usage metrics (from 4.13): attachment storage and usage per workspace, computed server-side and scoped to the workspace (never other tenants' data); reminders scheduled in the workspace time zone | ⬜ |
 
 ---
 
@@ -720,6 +726,7 @@ free.
 | 2026-12-03 | Sprints stay out (prior positioning decision); software fields via custom fields | proposed |
 | 2026-12-03 | Recent/pinned boards in localStorage for v1, keyed by user + workspace; cross-device sync later | approved |
 | 2026-12-03 | No List tab until the List view exists | approved |
+| 2026-12-05 | Workspace administration & settings redesign added to Phase 4 (4.13); backend-heavy parts in 5.7 / 6.6; part of the 4.11 design proposal | approved |
 | 2026-12-05 | New Phase 4 (enterprise branding, website & product design, app-wide) inserted after Phase 3; Advanced → Phase 5, Production readiness → Phase 6. One design approval checkpoint (4.11) | approved |
 
 ## Real-world validation scenarios (5Spice)
