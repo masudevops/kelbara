@@ -16,6 +16,7 @@ Status keys — **Existing**: ✅ implemented · 🟡 partial · ❌ missing ·
 - **Phase 4: Enterprise SaaS branding, website & product design** (new; starts once Phase 3 is verified in production)
 - Phase 5: Advanced productivity (previously Phase 4; items renumbered 4.x → 5.x)
 - Phase 6: Production maturity (previously Phase 5; items renumbered 5.x → 6.x)
+- Phase 7: SaaS monetization, subscription management & platform administration (design only; nothing paid until explicitly approved)
 
 ---
 
@@ -712,6 +713,38 @@ free.
 | 6.5 | Tests: fix A4; integration tests per migration; Playwright lifecycle E2E (not yet in repo) | ⬜ |
 | 6.6 | Workspace storage & usage metrics (from 4.13): attachment storage and usage per workspace, computed server-side and scoped to the workspace (never other tenants' data); reminders scheduled in the workspace time zone | ⬜ |
 
+### Phase 7 — SaaS Monetization, Subscription Management & Platform Administration (P7)
+
+**Status:** ⬜ design only; added 2026-12-05. **Kelbara stays free until the owner explicitly approves monetization.** No payments, commercial feature restrictions or paid infrastructure until then.
+
+**Objective.** Prepare Kelbara to run as a commercially sustainable, multi-tenant SaaS with optional paid subscriptions.
+
+**Requires explicit owner approval before:**
+- activating payment processing, or production Stripe webhooks
+- publishing pricing, or charging customers
+- introducing paid feature restrictions, or changing existing customers' entitlements
+- purchasing paid infrastructure
+
+Existing users and workspaces stay unaffected until an approved monetization and transition strategy exists.
+
+**Preparation during Phases 3–6 (standing):**
+- Keep workspace-based tenancy and authorization; keep feature configuration extensible.
+- Consider future entitlements when designing new features.
+- Keep monitoring infrastructure usage and protecting against abuse.
+- Do **not** build billing infrastructure early, or restrict existing features.
+
+| ID | Item | Scope | DB | Impl |
+|---|---|---|---|---|
+| 7.1 | Subscription architecture | Workspace-based model: Free, Professional, Business, future Enterprise; per-member or per-workspace pricing; monthly/annual; trials; complimentary subscriptions; promotional discounts; configurable entitlements and resource limits; grandfathering existing customers; upgrades/downgrades. Pricing and limits are configuration, not hardcoded. Entitlements kept separate from user authorization and board permissions, and enforced server-side (not only in the UI) | New tables (when approved) | ⬜ |
+| 7.2 | Stripe integration (when approved) | Stripe Billing: Checkout, recurring monthly/annual subscriptions, customer portal, invoices, payment methods, lifecycle, failed payments, discount codes, verified idempotent webhooks, reconciliation, test vs production isolation. No card data ever stored in Kelbara | Additive | ⏸ approval |
+| 7.3 | Workspace billing administration | Billing & Subscription section in workspace settings (builds on 4.13): current plan, billable members, cost, cycle, usage vs limits, plan comparison, upgrade/downgrade, payment methods, invoices, cancellation. Authorized workspace roles only | Additive | ⬜ |
+| 7.4 | Platform administration portal | Separate, highly restricted Super Admin portal: platform overview; users; workspaces; subscriptions; plans and entitlements; revenue analytics (MRR, ARR, churn, conversion); complimentary subscriptions and discounts; infrastructure and storage usage; feature flags; abuse monitoring; support tools; platform audit history. Separate from workspace admin. Strong authorization, MFA, least privilege, full audit logging. Platform admins get **no** automatic access to customer project content | New tables + roles | ⬜ |
+| 7.5 | Usage metering & resource protection | Reliable tracking of members, active boards, tasks, attachment storage, automation runs, API usage, email notifications and other heavy operations. Rate limiting, abuse prevention, quota enforcement. All usage scoped by workspace (relates to 6.6) | Additive | ⬜ |
+| 7.6 | Lifecycle & customer protection | Safe behaviour for trial expiry, failed payments, cancellation, downgrades, exceeded limits, member changes, workspace archiving, data retention and export. **Never delete customer data automatically** because a subscription lapses or a limit is exceeded. Reasonable grace periods and clear communication | — | ⬜ |
+| 7.7 | Infrastructure & commercial readiness | Review Supabase/Vercel before charging: commercial-use terms; database, storage and auth limits; email delivery; backup and recovery; availability; monitoring and alerting; operating costs; privacy and legal; tax and invoicing. No paid services or plan changes without approval | None | ⬜ |
+| 7.8 | Public pricing & conversion (once pricing approved) | Pricing page, monthly/annual toggle, feature comparison, plan selection, upgrade prompts, billing FAQ, transparent terms, all in the Phase 4 design system. Nothing unapproved published | None | ⏸ approval |
+
+
 ---
 
 ## Decisions & approvals log
@@ -726,6 +759,7 @@ free.
 | 2026-12-03 | Sprints stay out (prior positioning decision); software fields via custom fields | proposed |
 | 2026-12-03 | Recent/pinned boards in localStorage for v1, keyed by user + workspace; cross-device sync later | approved |
 | 2026-12-03 | No List tab until the List view exists | approved |
+| 2026-12-05 | Phase 7 (monetization, subscriptions, platform admin) added as design only; Kelbara stays free; payments, pricing, paid restrictions, entitlement changes, paid infrastructure and production Stripe webhooks each need explicit approval | approved |
 | 2026-12-05 | Workspace administration & settings redesign added to Phase 4 (4.13); backend-heavy parts in 5.7 / 6.6; part of the 4.11 design proposal | approved |
 | 2026-12-05 | New Phase 4 (enterprise branding, website & product design, app-wide) inserted after Phase 3; Advanced → Phase 5, Production readiness → Phase 6. One design approval checkpoint (4.11) | approved |
 
