@@ -282,6 +282,9 @@ model Board {
   /// break just because someone later deletes the template that seeded
   /// it — this is provenance, not a live dependency.
   sourceTemplateId String?         @map("source_template_id")
+  /// Version of the system template (templateKey) this board started from
+  /// (roadmap 3.7). Null = before versioning (v1) or not from one.
+  templateVersion  Int?            @map("template_version")
   archivedAt       DateTime?       @map("archived_at")
   visibility       BoardVisibility @default(WORKSPACE)
   /// Short task-ID prefix, e.g. "CON" (roadmap 2.2). Unique in the
@@ -502,6 +505,10 @@ model WorkflowTemplate {
   name           String
   description    String?
   isBuiltIn      Boolean  @default(false) @map("is_built_in")
+  /// Roadmap 3.1: the full template (columns with categories, task types,
+  /// workstreams, fields, labels, prefix) for templates saved from a board.
+  /// Null on older rows, which use the columns/cardTypes tables only.
+  spec           Json?
   createdById    String?  @map("created_by_id")
   createdAt      DateTime @default(now()) @map("created_at")
 

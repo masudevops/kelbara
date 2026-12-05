@@ -6,8 +6,9 @@ import {
   boardByIdSchema,
   archiveBoardSchema,
   setKeyPrefixSchema,
+  suggestPrefixSchema,
 } from "@/schemas/board.schema";
-import { createBoard, archiveBoard } from "../services/board.service";
+import { createBoard, archiveBoard, suggestBoardPrefix } from "../services/board.service";
 import { assertAdmin } from "../permissions";
 import { getBoardAccess, requireBoardAccess } from "../board-access";
 
@@ -51,8 +52,21 @@ export const boardRouter = router({
       name: input.name,
       description: input.description,
       templateId: input.templateId,
+      templateKey: input.templateKey,
+      choices: input.choices,
+      keyPrefix: input.keyPrefix,
     }),
   ),
+
+  /// The task-ID prefix a new board would get (roadmap 3.1).
+  suggestPrefix: protectedProcedure.input(suggestPrefixSchema).query(async ({ ctx, input }) => {
+    if (!input.hint) return { prefix: null };
+    try {
+      return { prefix: await suggestBoardPrefix(ctx.db, input.organizationId, input.hint) };
+    } catch {
+      throw new TRPCError({ code: "NOT_FOUND" });
+    }
+  }),
 
   archive: protectedProcedure.input(archiveBoardSchema).mutation(async ({ ctx, input }) => {
     const board = await ctx.db.board.findUnique({ where: { id: input.boardId } });

@@ -3,13 +3,11 @@ import { constructionTemplate } from "./construction.template";
 import { generalPmTemplate } from "./general-pm.template";
 import type { BoardTemplate } from "./types";
 
-/// The three built-in templates, as code — these are no longer applied
-/// directly to a board. They're the seed data workflowTemplate.service.ts
-/// copies into each org's own WorkflowTemplate rows (once at org
-/// creation, and once via the backfill script for orgs that already
-/// existed when this shipped). From that point on, a board is created
-/// from a WorkflowTemplate row like any other template, built-in or not
-/// — see WorkflowTemplate's schema.prisma comment for why.
+/// The system templates, as versioned code (roadmap 3.1). New boards are
+/// created straight from the current version; boards record the key and
+/// version they started from, so a later version can be offered as an
+/// explicit, additive upgrade. Workspace templates saved from a board are
+/// rows (workflow_templates) with the same shape as JSON.
 export const BUILT_IN_TEMPLATES = {
   IT_DEV: itDevTemplate,
   CONSTRUCTION: constructionTemplate,
@@ -17,5 +15,8 @@ export const BUILT_IN_TEMPLATES = {
 } as const satisfies Record<string, BoardTemplate>;
 
 export type BuiltInTemplateKey = keyof typeof BUILT_IN_TEMPLATES;
+
+/// Picker order.
+export const SYSTEM_TEMPLATES: BoardTemplate[] = [constructionTemplate, itDevTemplate, generalPmTemplate];
 
 export type { BoardTemplate } from "./types";
