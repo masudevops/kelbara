@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, Ban } from "lucide-react";
+import { calendarDay, localDay } from "@/lib/dates";
 import { trpc } from "@/trpc/client";
 import { useRealtimeBoard } from "@/hooks/useRealtimeBoard";
 import { CardDetailPanel } from "@/components/card-detail/CardDetailPanel";
@@ -10,8 +11,9 @@ import type { CardTypeOption, MemberOption, LabelOption, ContactOption } from ".
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function isoDateKey(date: Date): string {
-  return date.toISOString().slice(0, 10);
+/// A calendar cell's (local) date as YYYY-MM-DD.
+function cellKey(date: Date): string {
+  return localDay(date);
 }
 
 export function CalendarView({
@@ -44,7 +46,7 @@ export function CalendarView({
     if (!cards) return map;
     for (const card of cards) {
       if (!card.dueDate) continue;
-      const key = isoDateKey(new Date(card.dueDate));
+      const key = calendarDay(card.dueDate);
       const existing = map.get(key) ?? [];
       existing.push(card);
       map.set(key, existing);
@@ -67,7 +69,7 @@ export function CalendarView({
   while (cells.length % 7 !== 0) cells.push(null);
 
   const monthLabel = cursor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
-  const todayKey = isoDateKey(today);
+  const todayKey = cellKey(today);
 
   return (
     <div>
@@ -113,9 +115,9 @@ export function CalendarView({
         </div>
         <div className="grid grid-cols-7">
           {cells.map((date, i) => {
-            const key = date ? isoDateKey(date) : `blank-${i}`;
-            const dayCards = date ? (cardsByDay.get(isoDateKey(date)) ?? []) : [];
-            const isToday = date && isoDateKey(date) === todayKey;
+            const key = date ? cellKey(date) : `blank-${i}`;
+            const dayCards = date ? (cardsByDay.get(cellKey(date)) ?? []) : [];
+            const isToday = date && cellKey(date) === todayKey;
             return (
               <div
                 key={key}

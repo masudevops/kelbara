@@ -299,6 +299,14 @@ async function main() {
       await palette.getByText(edited).first().waitFor({ timeout: 15000 });
       await page.keyboard.press("Escape");
     });
+    await check("My Work sections", async () => {
+      await page.goto(`${base}/w/${slug}/my-work`);
+      await page
+        .locator("section h2")
+        .or(page.getByText("Nothing assigned to you right now."))
+        .first()
+        .waitFor({ timeout: 30000 });
+    });
     await check("board shows the task; quick action", async () => {
       await page.goto(boardUrl);
       const card = page.locator("[role=button]", { hasText: edited }).first();

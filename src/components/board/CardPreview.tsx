@@ -4,7 +4,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Flag, ListChecks, MessageSquare, Ban, Layers, Calendar, BadgeCheck, Hourglass, Paperclip, Clock, Link2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isCardOverdue } from "@/lib/dates";
+import { formatDay, isCardOverdue } from "@/lib/dates";
 import { assigneeId, assigneeName, assigneeInitial, ownerFirst } from "./assignees";
 import type { BoardCard } from "./types";
 import { PRIORITY_META, openBlockers } from "./types";
@@ -200,12 +200,12 @@ export function CardPreview({
               // Text, not just colour: "Overdue" reads without colour vision.
               <span className="flex items-center gap-1 rounded bg-[#C1440E]/10 px-1 font-medium text-danger dark:bg-[#E8703A]/22">
                 <Clock className="h-3 w-3" />
-                Overdue · {new Date(card.dueDate).toLocaleDateString(undefined, DATE_FORMAT)}
+                Overdue · {formatDay(card.dueDate, DATE_FORMAT)}
               </span>
             ) : (
               <span className="flex items-center gap-1">
                 <Calendar className="h-3 w-3" />
-                {new Date(card.dueDate).toLocaleDateString(undefined, DATE_FORMAT)}
+                {formatDay(card.dueDate, DATE_FORMAT)}
               </span>
             ))}
           {checklistTotal > 0 && (

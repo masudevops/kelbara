@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { SlidersHorizontal, ArrowUpDown, Ban, Download } from "lucide-react";
+import { formatDay } from "@/lib/dates";
 import { trpc } from "@/trpc/client";
 import { useRealtimeBoard } from "@/hooks/useRealtimeBoard";
 import { CardDetailPanel } from "@/components/card-detail/CardDetailPanel";
@@ -225,7 +226,7 @@ export function BacklogView({
                     : "Unassigned"}
                 </td>
                 <td className="px-3 py-2 text-ink-muted">
-                  {card.dueDate ? new Date(card.dueDate).toLocaleDateString() : "—"}
+                  {card.dueDate ? formatDay(card.dueDate) : "—"}
                 </td>
                 <td className="px-3 py-2">
                   {card.isBlocked && (
