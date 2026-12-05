@@ -1,4 +1,4 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type PrismaClient } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { applyTemplateSpec, loadTemplateRow, specForRow } from "./workflowTemplate.service";
 import { writeAuditLog } from "./audit.service";
@@ -98,6 +98,19 @@ export async function createBoard(
   });
 
   return { ...board, defaultView: spec?.defaultView ?? "board" };
+}
+
+/// createBoard for privileged scripts (prisma/seed.ts, QA provisioning)
+/// that connect without a request: runs it with the actor as the RLS user,
+/// so app.suggest_board_prefix's membership check sees a real member.
+export async function createBoardAsActor(db: PrismaClient, params: Parameters<typeof createBoard>[1]) {
+  return db.$transaction(
+    async (tx) => {
+      await tx.$executeRaw`select set_config('request.jwt.claim.sub', ${params.actorId}, true)`;
+      return createBoard(tx, params);
+    },
+    { timeout: 20_000 },
+  );
 }
 
 export async function archiveBoard(

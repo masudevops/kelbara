@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { Client } from "pg";
+import { PrismaClient } from "@prisma/client";
+import { createBoard, createBoardAsActor } from "../src/server/services/board.service";
 import { callerAs } from "./helpers/caller";
 import { createTestOrg, createTestUser, addMember, deleteTestOrgs, deleteTestUsers, type TestOrg } from "./helpers/fixtures";
 
@@ -218,5 +220,18 @@ describe("board templates", () => {
       const blank = await a().board.create({ organizationId: org.id, name: "Plain" });
       expect(await a().workflowTemplate.upgradePreview({ boardId: blank.id })).toBeNull();
     });
+  });
+  // Seed and QA provisioning connect without a request; the prefix
+  // function still needs to know who is asking.
+  it("privileged scripts create template boards as the acting member", async () => {
+    const owner = new PrismaClient({ datasourceUrl: process.env.DIRECT_URL });
+    try {
+      const params = { organizationId: org.id, actorId: adminId, name: "Seeded site", templateKey: "CONSTRUCTION" as const };
+      await expect(createBoard(owner, params)).rejects.toThrow(/not a member/);
+      const board = await createBoardAsActor(owner, params);
+      expect(board.keyPrefix).toMatch(/^CON/);
+    } finally {
+      await owner.$disconnect();
+    }
   });
 });
