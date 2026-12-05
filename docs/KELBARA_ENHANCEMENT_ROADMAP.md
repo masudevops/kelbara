@@ -8,6 +8,15 @@ Status keys — **Existing**: ✅ implemented · 🟡 partial · ❌ missing ·
 🔧 needs refactor · n/a. **Impl**: ⬜ not started · 🔄 in progress ·
 ✅ done · ⏸ blocked on approval.
 
+**Phases (revised 2026-12-05):**
+- Phase 0: Application audit (completed)
+- Phase 1: Core UI & UX (completed)
+- Phase 2: Project management foundation (completed)
+- Phase 3: Intelligent board templates (current)
+- **Phase 4: Enterprise SaaS branding, website & product design** (new; starts once Phase 3 is verified in production)
+- Phase 5: Advanced productivity (previously Phase 4; items renumbered 4.x → 5.x)
+- Phase 6: Production maturity (previously Phase 5; items renumbered 5.x → 6.x)
+
 ---
 
 ## Phase 0 — Audit findings (2026-12-03)
@@ -68,7 +77,7 @@ Status keys — **Existing**: ✅ implemented · 🟡 partial · ❌ missing ·
   3.2–3.4's optional-field requirement. Rollups already sum across children.
 - **WorkflowTemplate rows** (org-scoped, columns + card types) already make
   templates data-driven and "initialize, don't restrict"; **Save as
-  template** exists (4.6 partial).
+  template** exists (5.6 partial; was 4.6).
 - **AuditLog** with per-card index → task activity and org activity feed.
 - **Backlog** = sortable/filterable table + CSV export with formula-injection
   guard (`src/lib/csv.ts`) → basis for List view (2.1) and export (2.8).
@@ -620,18 +629,74 @@ DB = database impact (None / Additive migration / Data backfill).
 | 3.5 | Blank | ✅ | Better empty-board onboarding (suggest columns inline) | 1.4 | None | ⬜ |
 | 3.6 | New Board UX | 🟡 template cards, "Sprint Board" placeholder | Column/type preview, use cases, context placeholder, optional prefix/description | 2.2 | None | ⬜ |
 
-### Phase 4 — Advanced (P4)
+### Phase 4 — Enterprise SaaS Branding, Website & Product Design (P4)
+
+**Status:** ⬜ queued. Starts once Phase 3 is complete, deployed and verified
+in production (added 2026-12-05). One design approval checkpoint (4.11);
+after approval, implementation continues under the standing release
+authorization.
+
+**Platform-wide requirement.** Phase 4 is not only a marketing-site
+redesign. The approved brand and design system extend through the entire
+authenticated app (every board, dashboard, task panel, view, settings page
+and interaction), and moving from the public site into the app must feel
+seamless. Jira, Asana, Monday.com and Linear are quality benchmarks for the
+app as well as the site. Existing functionality, permissions, customer data
+and board configurations are preserved. Phase 4 is complete only when both
+the public website and the authenticated app meet the approved standard.
+
+**Guardrails (all of Phase 4).**
+- Zero additional infrastructure cost; stays on Vercel + Supabase.
+- No new frontend frameworks, no rewrites of working functionality, and no
+  backend rewrites or migrations for cosmetic changes.
+- No paid fonts, analytics or marketing services.
+- No pricing, paid plans, billing or monetization changes without approval.
+- No fabricated social proof: no fake testimonials, customer logos, adoption
+  statistics or performance metrics, no unsupported certifications or
+  compliance claims, and nothing about unreleased functionality.
+- Public demos use synthetic data only, never real customer or 5Spice data,
+  and never need authenticated production workspaces.
+- Legal pages (privacy, terms) are flagged for review before publication.
+- Incremental, independently testable releases rather than one big-bang
+  redesign. Urgent security and stability fixes are never deferred for
+  Phase 4.
+
+| ID | Item | Scope | DB | Impl |
+|---|---|---|---|---|
+| 4.0 | Strategic objective | A premium, commercially credible work-management SaaS whose first impression at kelbara.com stands alongside Jira (enterprise credibility), Asana (outcome-driven storytelling), Monday.com (versatility, engaging demos), Linear (visual precision) and Notion (simplicity). These are benchmarks, not templates: Kelbara needs its own distinctive identity, and must not read as a personal project, portfolio, internal tool, generic SaaS template or MVP | None | ⬜ |
+| 4.1 | Competitive research & design audit | Review the current public site, the authenticated app and the five benchmark sites (positioning, navigation, typography, hierarchy, demos, responsive layouts, conversion). Gaps in branding, typography, layout, navigation, hierarchy, content and product presentation, on desktop, tablet and mobile. Audit existing tokens, components and theme architecture for reuse. Document findings and a cohesive direction | None | ⬜ |
+| 4.2 | Brand identity & positioning | **Assets:** custom logo, wordmark, standalone symbol, favicon, app icon, light/dark variants, social sharing assets, usage guidelines, illustration and iconography style. At least three distinct logo concepts with a recommendation: simple, scalable, commercial, not generic or AI-looking, not resembling competitors. **Messaging** (starting points, to refine): Kelbara · tagline "Work, shaped to fit." · hero "The way you work. Reimagined." / alt "Your work. Your workflow." · promise "One platform. Every team. Your way." · philosophy "Same board. Different job." · category "Adaptive Work Management Platform" · CTAs "Get started free" / "Explore the platform". Industry-agnostic positioning, not a construction-only or software-only tool | None | ⬜ |
+| 4.3 | Premium design system | Shared by site and app. Covers: brand, accent and semantic colours; type hierarchy; tokens; spacing and sizing scales; radius; shadows and elevation; surfaces; iconography; buttons and form controls; cards and tables; dialogs and dropdowns; navigation; status indicators; tooltips; loading/skeleton, empty and error states; interaction and animation guidelines; light and dark themes. Evaluate modernising the existing blueprint identity (deep navy, blueprint blue, neutral canvas, complementary accents). No excessive gradients, glassmorphism or decorative motion. Free, commercially licensed fonts only. All future features follow it | None | ⬜ |
+| 4.4 | Landing page redesign | **A** Responsive, accessible nav (Product, Solutions, Templates, Resources, Company, Log in, Get started free) with dropdowns where useful. **B** Hero: benefit headline, supporting copy, both CTAs, large realistic product showcase, generous width, purposeful motion; never empty-feeling. **C** Interactive product showcase: Kanban, List, Calendar, Timeline, dashboard, My Work, task details, workstreams, dependencies, ownership; switch views and industry examples where practical; synthetic data; reuse app components where practical. **D** Solutions: software, construction, business operations, general PM, IT/infrastructure, marketing, small business, cross-functional. Advertise only templates that exist; show flexible configuration for the rest. **E** Outcome storytelling: see the bigger picture · work your way · keep every project moving · know who owns what · bring teams together · collaborate with confidence. Alternating layouts and real previews, not repetitive card grids. **F** Template showcase (Construction, Software Development, General PM, Blank) with previews, use cases and contents, explorable before signup where practical. **G** Security & collaboration in business language, verified features only: workspace isolation, restricted boards, board roles, controlled attachment access, activity history, ownership, sign-off. **H** FAQ, answered only from released functionality. **I** Final CTA ("Great work starts here."); "No credit card required" only while accurate. **J** Footer: product, features, solutions, templates, resources, company, contact, privacy, terms. No broken links or placeholder pages | None | ⬜ |
+| 4.5 | Public website architecture | Evaluate: **Product** (overview, workflows, views, tasks, dashboards/reporting, collaboration, security and permissions); **Solutions** (software, construction, business operations, general PM, IT/infrastructure, others where appropriate); **Templates** (gallery, previews, industry configurations, custom templates); **Resources** (getting started, docs, help, FAQ, release notes / what's new); **Company** (about, contact, privacy, terms). Meaningful pages only; consolidate rather than pad the nav. Legal content flagged for review | None | ⬜ |
+| 4.6 | Marketing content & brand voice | Rewrite public content: professional, confident, clear, concise, benefit-led and approachable, for decision-makers and for technical and non-technical readers. Differentiators: adaptive workflows, industry templates, multiple views, workstreams, dependencies, ownership, collaboration, approvals, board permissions, visibility of deadlines and blockers, flexible organisation. No generic AI copy, jargon, unsupported claims or fabricated social proof. Credibility comes from product quality, transparency and real demos | None | ⬜ |
+| 4.7 | Authenticated app visual redesign | Audit and refresh the whole app: dashboard, sidebar and navigation, workspace switching, Kanban, List, Backlog, Calendar, Timeline, My Work, task panel, task creation, search, notifications, board and workspace settings, members, template picker, board creation, workstreams, labels, login/signup, onboarding, and empty/loading/error states. Improve typography, hierarchy, density, spacing, consistency, navigation, status indicators, cards, tables, forms, accessibility, responsiveness and light/dark mode. **Dashboard:** overview, metrics, progress, deadlines, blocked/overdue, activity, needs-attention, with metrics kept accurate. **Kanban:** headers, cards, IDs, priority, labels, owner/collaborators, workstreams, blocked, checklist, drag feedback, compact/comfortable. **List:** polished spreadsheet feel for Excel migrants, keeping sort/filter/group/inline edit/bulk. **Task panel:** clear hierarchy (title and ID, status, owner, collaborators, priority, dates, workstream, dependencies, fields, sub-tasks, checklist, attachments, comments, activity) without showing everything at once, respecting template config and permissions | None | ⬜ |
+| 4.8 | Login, signup & onboarding | Branded login, signup, password reset, email verification, workspace creation, first board, template selection, empty workspace and first-run guidance. Consider optional sample workspaces and guided tours. Keep existing auth and security controls; no mandatory steps that delay access | None expected | ⬜ |
+| 4.9 | Accessibility, responsiveness & polish | WCAG AA contrast; accessible type; keyboard navigation and focus states; screen-reader support; responsive desktop, tablet and mobile; touch targets; reduced-motion; accessible forms and dialogs; consistent feedback and errors; designed light and dark themes; light, purposeful motion. Mobile designed deliberately, not a compressed desktop | None | ⬜ |
+| 4.10 | SEO, performance & social sharing | Titles, meta descriptions, Open Graph, branded social images, sitemap, robots, canonical URLs, semantic HTML, appropriate structured data, image and font optimisation, Core Web Vitals, mobile performance, bundle size, public site speed. Authenticated workspace content never indexed. No paid analytics or third-party bloat | None | ⬜ |
+| 4.11 | **Brand & design approval (checkpoint)** | Proposal for the owner's review, with real mockups or a local prototype where practical: 1 competitive analysis · 2 current design audit · 3 three logo concepts · 4 recommended logo and wordmark · 5 colour palette · 6 typography · 7 messaging and tagline · 8 desktop landing mockup · 9 mobile landing mockup · 10 nav and sitemap · 11 dashboard mockup · 12 Kanban mockup · 13 List mockup · 14 task panel direction · 15 login/signup direction · 16 light/dark examples · 17 before/after comparisons. One cohesive recommended direction, with the reasoning. **The only extra approval checkpoint**: after approval, implementation continues autonomously unless a release-policy exception applies | None | ⏸ approval |
+| 4.12 | Implementation, validation & release | After 4.11 approval: design system → brand assets → public site and content → product demos → app refresh → auth and onboarding → accessibility and performance. Visual and functional regression; desktop, tablet and mobile; light and dark; customer functionality verified; authenticated prod smoke; public nav, metadata and conversion checks. Incremental releases through the standard workflow (implement, test, commit, PR, merge, deploy, validate, update roadmap), keeping the backup, migration and security safeguards | None expected | ⬜ |
+
+**Quality bar at completion.** Credible commercial SaaS with a distinctive,
+recognisable brand. Its value is clear to first-time visitors and shown
+through realistic demos. Discovery and signup feel professional. The app is
+cohesive and premium, fit to show prospective customers and decision-makers,
+and matches established platforms' professionalism without copying them. A
+product customers would confidently consider paying for, even while it's
+free.
+
+### Phase 5 — Advanced productivity (P5; previously Phase 4)
 
 | ID | Feature | Existing | Proposed | DB | Impl |
 |---|---|---|---|---|---|
-| 4.1 | Recurring tasks | ❌ | `RecurrenceRule` + daily cron generation keyed `(ruleId, occurrenceDate)` unique → idempotent | New table + cron | ⬜ |
-| 4.2 | Notifications | 🟡 assign/comment/mention/due/overdue/approval/automation | Preferences table; blocked + dependency-resolved types; digest de-dupe | Additive | ⬜ |
-| 4.3 | Board reporting | 🟡 progress bar only | Status/workstream/owner breakdowns from live data; trends need history (AuditLog CARD_MOVED) | None | ⬜ |
-| 4.4 | Timeline | 🟡 bars on date axis | Dependency lines, grouping, today line, zoom, unscheduled tray | None | ⬜ |
-| 4.5 | Budget | 🟡 NUMBER/FORMULA/ROLLUP fields can already model cost | Board-level cost summary over designated fields; admin-only visibility needs a field-level permission flag | Additive | ⬜ |
-| 4.6 | Custom templates | 🟡 Save-as-template (columns + types) | Include fields/workstreams/view prefs once 3.1 lands | via 3.1 | ⬜ |
+| 5.1 | Recurring tasks | ❌ | `RecurrenceRule` + daily cron generation keyed `(ruleId, occurrenceDate)` unique → idempotent | New table + cron | ⬜ |
+| 5.2 | Notifications | 🟡 assign/comment/mention/due/overdue/approval/automation | Preferences table; blocked + dependency-resolved types; digest de-dupe | Additive | ⬜ |
+| 5.3 | Board reporting | 🟡 progress bar only | Status/workstream/owner breakdowns from live data; trends need history (AuditLog CARD_MOVED) | None | ⬜ |
+| 5.4 | Timeline | 🟡 bars on date axis | Dependency lines, grouping, today line, zoom, unscheduled tray | None | ⬜ |
+| 5.5 | Budget | 🟡 NUMBER/FORMULA/ROLLUP fields can already model cost | Board-level cost summary over designated fields; admin-only visibility needs a field-level permission flag | Additive | ⬜ |
+| 5.6 | Custom templates | 🟡 Save-as-template (columns + types) | Include fields/workstreams/view prefs once 3.1 lands | via 3.1 | ⬜ |
 
-### Phase 5 — Production readiness (continuous)
+### Phase 6 — Production maturity (continuous; previously Phase 5)
 
 | ID | Item | Status |
 |---|---|---|
@@ -655,6 +720,7 @@ DB = database impact (None / Additive migration / Data backfill).
 | 2026-12-03 | Sprints stay out (prior positioning decision); software fields via custom fields | proposed |
 | 2026-12-03 | Recent/pinned boards in localStorage for v1, keyed by user + workspace; cross-device sync later | approved |
 | 2026-12-03 | No List tab until the List view exists | approved |
+| 2026-12-05 | New Phase 4 (enterprise branding, website & product design, app-wide) inserted after Phase 3; Advanced → Phase 5, Production readiness → Phase 6. One design approval checkpoint (4.11) | approved |
 
 ## Real-world validation scenarios (5Spice)
 
