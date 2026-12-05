@@ -17,6 +17,7 @@ type MyWorkCard = {
   boardId: string;
   columnId: string;
   cardTypeId: string | null;
+  workstreamId: string | null;
   title: string;
   description: string | null;
   priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
@@ -41,6 +42,7 @@ type MyWorkCard = {
   board: { id: string; name: string };
   column: { name: string; isDoneColumn: boolean };
   cardType: { name: string; color: string } | null;
+  workstream: { id: string; name: string; color: string } | null;
 };
 
 type SortKey = "dueDate" | "priority" | "board";

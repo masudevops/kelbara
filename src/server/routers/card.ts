@@ -49,6 +49,7 @@ import { resolveImportRows } from "@/lib/csvImport";
 
 const cardInclude = {
   cardType: true,
+  workstream: { select: { id: true, name: true, color: true } },
   assignees: { include: { user: true, contact: true } },
   owner: { select: { id: true, fullName: true, email: true } },
   // Roadmap 2.5: what this task waits on (RLS hides blockers on boards the
@@ -100,6 +101,7 @@ export const cardRouter = router({
         board: { select: { id: true, name: true } },
         column: { select: { name: true, isDoneColumn: true } },
         cardType: { select: { name: true, color: true } },
+        workstream: { select: { id: true, name: true, color: true } },
       },
       orderBy: { dueDate: "asc" },
     });
@@ -165,9 +167,10 @@ export const cardRouter = router({
     }
     await requireBoardAccess(ctx.db, board.id, ctx.userId, "edit");
 
-    const [columns, cardTypes, labels, memberships, contacts] = await Promise.all([
+    const [columns, cardTypes, workstreams, labels, memberships, contacts] = await Promise.all([
       ctx.db.column.findMany({ where: { boardId: board.id }, orderBy: { position: "asc" } }),
       ctx.db.cardType.findMany({ where: { boardId: board.id }, select: { id: true, name: true } }),
+      ctx.db.workstream.findMany({ where: { boardId: board.id }, select: { id: true, name: true } }),
       ctx.db.label.findMany({ where: { organizationId: board.organizationId }, select: { id: true, name: true } }),
       ctx.db.membership.findMany({
         where: { organizationId: board.organizationId, status: "ACTIVE" },
@@ -182,7 +185,7 @@ export const cardRouter = router({
       }
     }
 
-    const { drafts, errors } = resolveImportRows(input.rows, { columns, cardTypes, labels, people, contacts });
+    const { drafts, errors } = resolveImportRows(input.rows, { columns, cardTypes, workstreams, labels, people, contacts });
     if (input.dryRun || errors.length > 0) {
       return { valid: drafts.length, errors, created: [] as { id: string; key: string }[] };
     }

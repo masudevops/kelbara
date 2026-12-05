@@ -3,31 +3,43 @@
 import { SlidersHorizontal } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import type { CardTypeOption, LabelOption, MemberOption } from "./types";
+import type { CardTypeOption, LabelOption, MemberOption, WorkstreamOption } from "./types";
 
 export type BoardFilters = {
   assigneeId: string;
   /// Owner's user id, NO_OWNER for tasks without one, "" for any.
   ownerId: string;
   cardTypeId: string;
+  /// Workstream id, NO_WORKSTREAM for tasks without one, "" for any.
+  workstreamId: string;
   priority: string;
   labelId: string;
   blockedOnly: boolean;
 };
 
 export const NO_OWNER = "__none__";
+export const NO_WORKSTREAM = "__none__";
 
 export const EMPTY_BOARD_FILTERS: BoardFilters = {
   assigneeId: "",
   ownerId: "",
   cardTypeId: "",
+  workstreamId: "",
   priority: "",
   labelId: "",
   blockedOnly: false,
 };
 
 export function hasActiveFilters(filters: BoardFilters): boolean {
-  return !!filters.assigneeId || !!filters.ownerId || !!filters.cardTypeId || !!filters.priority || !!filters.labelId || filters.blockedOnly;
+  return (
+    !!filters.assigneeId ||
+    !!filters.ownerId ||
+    !!filters.cardTypeId ||
+    !!filters.workstreamId ||
+    !!filters.priority ||
+    !!filters.labelId ||
+    filters.blockedOnly
+  );
 }
 
 export function BoardFilterBar({
@@ -36,12 +48,14 @@ export function BoardFilterBar({
   members,
   cardTypes,
   labels = [],
+  workstreams = [],
 }: {
   filters: BoardFilters;
   onChange: (filters: BoardFilters) => void;
   members: MemberOption[];
   cardTypes: CardTypeOption[];
   labels?: LabelOption[];
+  workstreams?: WorkstreamOption[];
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -87,6 +101,23 @@ export function BoardFilterBar({
           </option>
         ))}
       </Select>
+
+      {workstreams.length > 0 && (
+        <Select
+          value={filters.workstreamId}
+          onChange={(e) => onChange({ ...filters, workstreamId: e.target.value })}
+          className="w-auto"
+          aria-label="Filter by workstream"
+        >
+          <option value="">All workstreams</option>
+          <option value={NO_WORKSTREAM}>No workstream</option>
+          {workstreams.map((w) => (
+            <option key={w.id} value={w.id}>
+              {w.name}
+            </option>
+          ))}
+        </Select>
+      )}
 
       <Select
         value={filters.priority}
@@ -142,4 +173,11 @@ export function matchesOwner(card: { owner: { id: string } | null }, ownerId: st
   if (!ownerId) return true;
   if (ownerId === NO_OWNER) return !card.owner;
   return card.owner?.id === ownerId;
+}
+
+/// Whether a card passes the workstream filter.
+export function matchesWorkstream(card: { workstream: { id: string } | null }, workstreamId: string): boolean {
+  if (!workstreamId) return true;
+  if (workstreamId === NO_WORKSTREAM) return !card.workstream;
+  return card.workstream?.id === workstreamId;
 }

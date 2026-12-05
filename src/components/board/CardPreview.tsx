@@ -131,8 +131,17 @@ export function CardPreview({
         )}
       </div>
 
-      {!compact && card.labels.length > 0 && (
+      {!compact && (card.labels.length > 0 || card.workstream) && (
         <div className="mt-1.5 flex flex-wrap gap-1">
+          {card.workstream && (
+            <span
+              className="flex max-w-full items-center gap-1 rounded border border-line px-1.5 py-0.5 text-[11px] font-medium text-ink"
+              title={`Workstream: ${card.workstream.name}`}
+            >
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: card.workstream.color }} />
+              <span className="truncate">{card.workstream.name}</span>
+            </span>
+          )}
           {card.labels.map(({ label }) => (
             <span
               key={label.id}
