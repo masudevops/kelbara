@@ -405,6 +405,16 @@ export function CardDetailPanel({
     },
     onSettled: invalidateCard,
   });
+  // Roadmap 2.6: the new sub-task is a real task, so the board refreshes too.
+  const addSubtask = trpc.card.addSubtask.useMutation({
+    onSuccess: () => {
+      setSubtaskDraft("");
+      invalidateCard();
+      if (card) void utils.card.listByBoard.invalidate({ boardId: card.boardId });
+      onChanged();
+    },
+    onError: reportFailure,
+  });
   const toggleChecklistItem = trpc.checklist.toggle.useMutation({
     onMutate: (input) => patchCachedCard((c) => setChecklistItemDone(c, input.itemId, input.isDone)),
     onError: (err, _input, context) => {
@@ -449,6 +459,7 @@ export function CardDetailPanel({
   const [commentPicked, setCommentPicked] = useState<MentionTarget[]>([]);
   const [editingPicked, setEditingPicked] = useState<MentionTarget[]>([]);
   const [checklistDraft, setChecklistDraft] = useState("");
+  const [subtaskDraft, setSubtaskDraft] = useState("");
   const [editingDescription, setEditingDescription] = useState(false);
 
   // Re-sync drafts from server data only when we start looking at a
@@ -1004,7 +1015,7 @@ export function CardDetailPanel({
             <div className="col-span-2">
               <Label className="flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5" />
-                Parent
+                Parent task
               </Label>
               <Select
                 value={card.parentCardId ?? ""}
@@ -1054,39 +1065,71 @@ export function CardDetailPanel({
             onOpenCard={onOpenCard}
           />
 
-          {/* Sub-tasks (children) */}
-          {card.children.length > 0 && (
-            <div>
-              <div className="mb-2 flex items-center gap-1.5 border-b border-line pb-1.5">
-                <Layers className="h-3.5 w-3.5 text-ink-muted" />
-                <SectionLabel>
-                  Sub-tasks ({card.children.filter((c) => c.column.isDoneColumn).length}/
-                  {card.children.length} done)
-                </SectionLabel>
-              </div>
-              <div className="space-y-1">
-                {card.children.map((child) => (
-                  <button
-                    key={child.id}
-                    type="button"
-                    onClick={() => onOpenCard?.(child.id)}
-                    disabled={!onOpenCard}
-                    className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-ink hover:bg-subtle disabled:cursor-default disabled:hover:bg-transparent"
-                  >
-                    {child.column.isDoneColumn ? (
-                      <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
-                    ) : (
-                      <Circle className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-                    )}
-                    <span className={child.column.isDoneColumn ? "text-ink-muted line-through" : ""}>
-                      {child.title}
-                    </span>
-                    {child.isBlocked && <Ban className="h-3 w-3 shrink-0 text-danger" />}
-                  </button>
-                ))}
-              </div>
+          {/* Sub-tasks (roadmap 2.6): tasks of their own, with a status, that
+              roll up into this one. Checklist items (below) are steps inside
+              this task. */}
+          <div>
+            <div className="mb-1 flex items-center gap-1.5 border-b border-line pb-1.5">
+              <Layers className="h-3.5 w-3.5 text-ink-muted" />
+              <SectionLabel>
+                Sub-tasks
+                {card.children.length > 0 &&
+                  ` (${card.children.filter((c) => c.column.isDoneColumn).length}/${card.children.length} done)`}
+              </SectionLabel>
             </div>
-          )}
+            <p className="mb-2 text-xs text-ink-muted">
+              Separate tasks with their own status, owner and dates that roll up into this one.
+            </p>
+            {card.children.length > 0 && (
+              <ul className="space-y-1">
+                {card.children.map((child) => (
+                  <li key={child.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpenCard?.(child.id)}
+                      disabled={!onOpenCard}
+                      className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-sm text-ink hover:bg-subtle disabled:cursor-default disabled:hover:bg-transparent"
+                    >
+                      {child.column.isDoneColumn ? (
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-label="Done" />
+                      ) : (
+                        <Circle className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-label="Open" />
+                      )}
+                      <span className="shrink-0 font-[family-name:var(--font-plex-mono)] text-[12px] text-ink-muted">
+                        {child.key}
+                      </span>
+                      <span className={cn("min-w-0 truncate", child.column.isDoneColumn && "text-ink-muted line-through")}>
+                        {child.title}
+                      </span>
+                      {child.isBlocked && <Ban className="h-3 w-3 shrink-0 text-danger" aria-label="Blocked" />}
+                      <span className="ml-auto shrink-0 text-[11px] text-ink-muted">{child.column.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!readOnly && (
+              <form
+                className="mt-2 flex gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!subtaskDraft.trim() || addSubtask.isPending) return;
+                  addSubtask.mutate({ parentCardId: cardId, title: subtaskDraft.trim() });
+                }}
+              >
+                <Input
+                  value={subtaskDraft}
+                  onChange={(e) => setSubtaskDraft(e.target.value)}
+                  placeholder="Add a sub-task"
+                  aria-label="Add a sub-task"
+                  maxLength={200}
+                />
+                <Button type="submit" variant="secondary" disabled={!subtaskDraft.trim() || addSubtask.isPending}>
+                  Add
+                </Button>
+              </form>
+            )}
+          </div>
 
           <fieldset disabled={readOnly} className="space-y-5">
           {/* Checklist */}
@@ -1096,6 +1139,9 @@ export function CardDetailPanel({
               label={`Checklist${card.checklistItems.length ? ` (${card.checklistItems.filter((i) => i.isDone).length}/${card.checklistItems.length})` : ""}`}
               {...sectionProps("checklist")}
             />
+            {card.checklistItems.length === 0 && (
+              <p className="mb-1 text-xs text-ink-muted">Quick steps inside this task, ticked off as you go.</p>
+            )}
             <div className="space-y-1">
               {card.checklistItems.map((item) => (
                 <div key={item.id} className={cn("group flex items-center gap-2", isTempId(item.id) && "opacity-60")}>
@@ -1134,7 +1180,7 @@ export function CardDetailPanel({
               <Input
                 value={checklistDraft}
                 onChange={(e) => setChecklistDraft(e.target.value)}
-                placeholder="Add checklist item"
+                placeholder="Add a checklist step"
                 aria-label="Add checklist item"
               />
             </form>

@@ -2,6 +2,7 @@ import { TRPCError } from "@trpc/server";
 import { router, protectedProcedure } from "../trpc";
 import {
   createCardSchema,
+  addSubtaskSchema,
   updateCardSchema,
   moveCardSchema,
   toggleBlockedSchema,
@@ -68,7 +69,7 @@ const cardInclude = {
   blockedByCard: { select: { id: true, title: true, archivedAt: true } },
   children: {
     where: { archivedAt: null },
-    select: { id: true, title: true, isBlocked: true, column: { select: { isDoneColumn: true } } },
+    select: { id: true, key: true, title: true, isBlocked: true, column: { select: { name: true, isDoneColumn: true } } },
     orderBy: { createdAt: "asc" as const },
   },
 };
@@ -153,6 +154,31 @@ export const cardRouter = router({
       title: input.title,
       cardTypeId: input.cardTypeId,
       priority: input.priority,
+    });
+  }),
+
+  /// A new task under `parentCardId` (roadmap 2.6): same board, first open
+  /// column (not done, no sign-off), and the parent's workstream. Needs edit
+  /// access, like any new task.
+  addSubtask: protectedProcedure.input(addSubtaskSchema).mutation(async ({ ctx, input }) => {
+    const parent = await loadWritableCard(ctx.db, input.parentCardId, ctx.userId);
+    const columns = await ctx.db.column.findMany({
+      where: { boardId: parent.boardId },
+      orderBy: { position: "asc" },
+      select: { id: true, isDoneColumn: true, requiresApproval: true },
+    });
+    const column = columns.find((c) => !c.isDoneColumn && !c.requiresApproval);
+    if (!column) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "This board has no open column for a new task." });
+    }
+    return createCard(ctx.db, {
+      organizationId: parent.organizationId,
+      actorId: ctx.userId,
+      boardId: parent.boardId,
+      columnId: column.id,
+      title: input.title,
+      parentCardId: parent.id,
+      workstreamId: parent.workstreamId,
     });
   }),
 

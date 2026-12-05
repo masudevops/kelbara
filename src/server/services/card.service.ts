@@ -135,6 +135,10 @@ export async function createCard(
     title: string;
     cardTypeId?: string;
     priority?: "LOW" | "MEDIUM" | "HIGH" | "URGENT";
+    /// Sub-task creation (roadmap 2.6): the caller has already checked the
+    /// parent is a live card on this board.
+    parentCardId?: string;
+    workstreamId?: string | null;
   },
 ) {
   const [column, last] = await Promise.all([
@@ -165,6 +169,8 @@ export async function createCard(
       position: generateKeyBetween(last?.position ?? null, null),
       isBlocked: column.isBlockedColumn,
       createdById: params.actorId,
+      parentCardId: params.parentCardId,
+      workstreamId: params.workstreamId ?? undefined,
     },
   });
 
@@ -175,6 +181,7 @@ export async function createCard(
     entityType: "card",
     entityId: card.id,
     cardId: card.id,
+    ...(params.parentCardId ? { metadata: { parentCardId: params.parentCardId } } : {}),
   });
   if (card.isBlocked) {
     await writeAuditLog(db, {

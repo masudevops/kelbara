@@ -40,7 +40,7 @@ export type BoardCard = {
   // Sign-off workflow (Epic 16).
   approverId: string | null;
   approvedAt: Date | null;
-  children: { id: string; title: string; isBlocked: boolean; column: { isDoneColumn: boolean } }[];
+  children: { id: string; key: string; title: string; isBlocked: boolean; column: { name: string; isDoneColumn: boolean } }[];
 };
 
 export type BoardColumn = {

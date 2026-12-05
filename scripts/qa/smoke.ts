@@ -287,6 +287,7 @@ async function main() {
       await page.waitForTimeout(1500);
       if (!(await stream.inputValue())) throw new Error("workstream didn't stick");
       await panel.getByLabel("Task ID to link").waitFor({ timeout: 15000 }); // dependencies section (2.5)
+      await panel.getByLabel("Add a sub-task").waitFor({ timeout: 15000 }); // inline sub-tasks (2.6)
       await panel.getByRole("button", { name: "Close" }).click();
       return taskKey;
     });
