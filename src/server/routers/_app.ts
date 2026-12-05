@@ -19,6 +19,7 @@ import { notificationRouter } from "./notification";
 import { automationRouter } from "./automation";
 import { workflowTemplateRouter } from "./workflowTemplate";
 import { auditLogRouter } from "./auditLog";
+import { dependencyRouter } from "./dependency";
 
 export const appRouter = router({
   health: publicProcedure.query(() => ({
@@ -33,6 +34,7 @@ export const appRouter = router({
   cardType: cardTypeRouter,
   customField: customFieldRouter,
   card: cardRouter,
+  dependency: dependencyRouter,
   comment: commentRouter,
   checklist: checklistRouter,
   label: labelRouter,

@@ -1,7 +1,7 @@
 /// List/Table view (roadmap 2.5): pure helpers for columns, sorting,
 /// grouping and saved preferences. No I/O, so they're unit-tested in
 /// tests/unit/list-table.test.ts.
-import { PRIORITY_META, type BoardCard } from "./types";
+import { PRIORITY_META, openBlockers, type BoardCard } from "./types";
 import { assigneeName, collaborators } from "./assignees";
 
 export type SortDir = "asc" | "desc";
@@ -28,6 +28,7 @@ export const BUILTIN_COLUMNS: ListColumn[] = [
   { id: "dueDate", label: "Due", width: 140, defaultVisible: true, sortable: true },
   { id: "labels", label: "Labels", width: 160, defaultVisible: true, sortable: false },
   { id: "blocked", label: "Blocked", width: 90, defaultVisible: true, sortable: true },
+  { id: "waitingOn", label: "Waiting on", width: 140, defaultVisible: true, sortable: true },
   { id: "checklist", label: "Checklist", width: 100, defaultVisible: true, sortable: true },
 ];
 
@@ -137,6 +138,10 @@ export function sortValue(card: BoardCard, key: string, ctx: ListContext): strin
       return card.dueDate ? new Date(card.dueDate).getTime() : null;
     case "blocked":
       return card.isBlocked ? 0 : 1;
+    case "waitingOn": {
+      const n = openBlockers(card).length;
+      return n === 0 ? null : n;
+    }
     case "checklist": {
       const total = card.checklistItems.length;
       return total === 0 ? null : card.checklistItems.filter((i) => i.isDone).length / total;

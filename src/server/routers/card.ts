@@ -51,6 +51,14 @@ const cardInclude = {
   cardType: true,
   assignees: { include: { user: true, contact: true } },
   owner: { select: { id: true, fullName: true, email: true } },
+  // Roadmap 2.5: what this task waits on (RLS hides blockers on boards the
+  // viewer can't read).
+  dependsOn: {
+    where: { type: "BLOCKS" as const },
+    select: {
+      blocker: { select: { id: true, key: true, title: true, archivedAt: true, column: { select: { isDoneColumn: true } } } },
+    },
+  },
   labels: { include: { label: true } },
   checklistItems: { orderBy: { position: "asc" as const } },
   _count: { select: { comments: true, attachments: true } },
@@ -223,7 +231,23 @@ export const cardRouter = router({
       });
     }
 
-    return updated;
+    // Roadmap 2.5: finishing a task that still waits on open tasks is
+    // allowed, but the caller is told so it can warn.
+    let openBlockers = 0;
+    if (card.columnId !== input.columnId) {
+      const target = await ctx.db.column.findUnique({ where: { id: input.columnId }, select: { isDoneColumn: true } });
+      if (target?.isDoneColumn) {
+        openBlockers = await ctx.db.cardDependency.count({
+          where: {
+            blockedCardId: input.cardId,
+            type: "BLOCKS",
+            blocker: { archivedAt: null, column: { isDoneColumn: false } },
+          },
+        });
+      }
+    }
+
+    return { ...updated, openBlockers };
   }),
 
   toggleBlocked: protectedProcedure.input(toggleBlockedSchema).mutation(async ({ ctx, input }) => {

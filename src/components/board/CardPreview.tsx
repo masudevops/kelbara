@@ -2,12 +2,12 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Flag, ListChecks, MessageSquare, Ban, Layers, Calendar, BadgeCheck, Hourglass, Paperclip, Clock } from "lucide-react";
+import { Flag, ListChecks, MessageSquare, Ban, Layers, Calendar, BadgeCheck, Hourglass, Paperclip, Clock, Link2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isCardOverdue } from "@/lib/dates";
 import { assigneeId, assigneeName, assigneeInitial, ownerFirst } from "./assignees";
 import type { BoardCard } from "./types";
-import { PRIORITY_META } from "./types";
+import { PRIORITY_META, openBlockers } from "./types";
 import { CardQuickActions, type QuickAction } from "./CardQuickActions";
 
 export type Density = "comfortable" | "compact";
@@ -61,6 +61,7 @@ export function CardPreview({
   const childrenDone = card.children.filter((c) => c.column.isDoneColumn).length;
   const priority = PRIORITY_META[card.priority];
   const overdue = isCardOverdue(card.dueDate, isDoneColumn);
+  const waitingOn = isDoneColumn ? [] : openBlockers(card);
   const compact = density === "compact";
   const assignedToMe = !!quickActions?.meId && card.assignees.some((a) => a.user?.id === quickActions.meId);
 
@@ -150,6 +151,17 @@ export function CardPreview({
           <span className="truncate text-[11px] leading-tight text-danger">
             {card.blockedByCard ? `Blocked by "${card.blockedByCard.title}"` : card.blockedReason || "Blocked"}
           </span>
+        </div>
+      )}
+
+      {/* Roadmap 2.5: open tasks this one waits on. */}
+      {waitingOn.length > 0 && (
+        <div
+          className="mt-1.5 flex items-center gap-1 text-[11px] font-medium text-[#A35F12] dark:text-[#F0A848]"
+          title={`Waiting on ${waitingOn.map((b) => `${b.key} ${b.title}`).join(", ")}`}
+        >
+          <Link2 className="h-3 w-3" />
+          Waiting on {waitingOn.length === 1 ? waitingOn[0].key : `${waitingOn.length} tasks`}
         </div>
       )}
 

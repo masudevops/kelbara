@@ -144,6 +144,7 @@ model Organization {
   cardAssignees          CardAssignee[]
   customFieldDefinitions CustomFieldDefinition[]
   customFieldValues      CustomFieldValue[]
+  cardDependencies       CardDependency[]
 
   @@map("organizations")
 }
@@ -158,24 +159,25 @@ model User {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  boardMemberships   BoardMember[]
-  memberships        Membership[]
+  boardMemberships    BoardMember[]
+  memberships         Membership[]
   /// Legacy single-assignee relation — Card.assigneeId is no longer
   /// written to, kept only until existing rows are backfilled and this
   /// column is dropped in a follow-up. See cardAssignments for the
   /// current multi-assignee relation.
-  assignedCards      Card[]             @relation("CardAssignee")
-  cardsToApprove     Card[]             @relation("CardApprover")
-  ownedCards         Card[]             @relation("CardOwner")
-  automationTargets  Automation[]       @relation("AutomationActionUser")
-  cardAssignments    CardAssignee[]
-  comments           Comment[]
-  auditLogs          AuditLog[]         @relation("AuditActor")
-  checklistItems     ChecklistItem[]    @relation("ChecklistCompletedBy")
-  attachments        Attachment[]
-  notifications      Notification[]     @relation("NotificationRecipient")
-  actedNotifications Notification[]     @relation("NotificationActor")
-  workflowTemplates  WorkflowTemplate[]
+  assignedCards       Card[]             @relation("CardAssignee")
+  cardsToApprove      Card[]             @relation("CardApprover")
+  ownedCards          Card[]             @relation("CardOwner")
+  dependenciesCreated CardDependency[]   @relation("DependencyCreatedBy")
+  automationTargets   Automation[]       @relation("AutomationActionUser")
+  cardAssignments     CardAssignee[]
+  comments            Comment[]
+  auditLogs           AuditLog[]         @relation("AuditActor")
+  checklistItems      ChecklistItem[]    @relation("ChecklistCompletedBy")
+  attachments         Attachment[]
+  notifications       Notification[]     @relation("NotificationRecipient")
+  actedNotifications  Notification[]     @relation("NotificationActor")
+  workflowTemplates   WorkflowTemplate[]
 
   @@map("users")
 }
@@ -628,6 +630,9 @@ model Card {
   assignees         CardAssignee[]
   customFieldValues CustomFieldValue[]
   automationRuns    AutomationRun[]
+  /// Tasks this one waits on / tasks waiting on this one (roadmap 2.5).
+  dependsOn         CardDependency[]   @relation("DependencyBlocked")
+  dependents        CardDependency[]   @relation("DependencyBlocker")
 
   @@unique([boardId, number])
   @@unique([organizationId, key])
@@ -894,6 +899,46 @@ model AutomationRun {
   @@index([cardId])
   @@index([boardId])
   @@map("automation_runs")
+}
+
+// ------------------------------------------------------------
+// DEPENDENCIES
+// ------------------------------------------------------------
+
+enum DependencyType {
+  /// The blocker must be finished before the blocked task.
+  BLOCKS
+  /// Informational link, no ordering.
+  RELATES
+}
+
+/// Task dependencies (roadmap 2.5). Within one workspace; may span boards.
+/// Visible only to people who can read both tasks' boards: RLS checks both
+/// board ids, which a DB trigger derives from the two cards.
+model CardDependency {
+  id             String         @id @default(cuid())
+  organizationId String         @map("organization_id")
+  /// Board of the blocked task. Set by a DB trigger; never by clients.
+  boardId        String         @map("board_id")
+  /// Board of the blocker. Set by a DB trigger; never by clients.
+  blockerBoardId String         @map("blocker_board_id")
+  blockerCardId  String         @map("blocker_card_id")
+  blockedCardId  String         @map("blocked_card_id")
+  type           DependencyType @default(BLOCKS)
+  createdById    String?        @map("created_by_id")
+  createdAt      DateTime       @default(now()) @map("created_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  blocker      Card         @relation("DependencyBlocker", fields: [blockerCardId], references: [id], onDelete: Cascade)
+  blocked      Card         @relation("DependencyBlocked", fields: [blockedCardId], references: [id], onDelete: Cascade)
+  createdBy    User?        @relation("DependencyCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@unique([blockerCardId, blockedCardId])
+  @@index([organizationId])
+  @@index([blockedCardId])
+  @@index([boardId])
+  @@index([blockerBoardId])
+  @@map("card_dependencies")
 }
 
 // Future module content models (WikiPage, TimeEntry, Sprint) are NOT

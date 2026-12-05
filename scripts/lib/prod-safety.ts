@@ -241,12 +241,18 @@ const BACKFILLS_DIR = path.join(REPO_ROOT, "prisma", "backfills");
 
 /// Backfills that may run non-interactively. Approval is additionally bound
 /// to the files' checksum, so an edited backfill needs a new approval.
-export const NONINTERACTIVE_SQL_BACKFILLS = new Set(["2026-12-board-ids", "2026-12-task-keys", "2026-12-card-owners"]);
+export const NONINTERACTIVE_SQL_BACKFILLS = new Set([
+  "2026-12-board-ids",
+  "2026-12-task-keys",
+  "2026-12-card-owners",
+  "2026-12-blocked-by-dependencies",
+]);
 
 /// Backfills that only call reviewed helper functions: the exact statements.
 const FUNCTION_BACKFILLS: Record<string, string[]> = {
   "2026-12-task-keys": ["select public.kelbara_assign_board_prefixes()", "select public.kelbara_number_existing_cards()"],
   "2026-12-card-owners": ["select public.kelbara_backfill_card_owners()"],
+  "2026-12-blocked-by-dependencies": ["select public.kelbara_backfill_blocked_by_dependencies()"],
 };
 
 /// Each reviewed backfill's allowed statement shape.

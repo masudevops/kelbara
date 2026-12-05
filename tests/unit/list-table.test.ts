@@ -30,6 +30,7 @@ const card = (o: Partial<BoardCard>): BoardCard => ({
   cardType: null,
   assignees: [],
   owner: null,
+  dependsOn: [],
   labels: [],
   checklistItems: [],
   _count: { comments: 0, attachments: 0 },
@@ -123,5 +124,15 @@ describe("column preferences", () => {
     expect(
       parseListPrefs(JSON.stringify({ visible: ["a", 3], widths: { a: 9999, b: "x" }, sort: { key: "k", dir: "up" }, groupBy: "weird" })),
     ).toEqual({ visible: ["a"], widths: { a: 640 }, sort: null, groupBy: "none" });
+  });
+});
+
+import { normalizeTaskKey } from "@/lib/taskKey";
+describe("normalizeTaskKey", () => {
+  it("accepts IDs as people type them", () => {
+    expect(normalizeTaskKey("ops-9")).toBe("OPS-009");
+    expect(normalizeTaskKey(" Con-0012 ")).toBe("CON-012");
+    expect(normalizeTaskKey("IT-1234")).toBe("IT-1234");
+    expect(normalizeTaskKey("pour slab")).toBeNull();
   });
 });
