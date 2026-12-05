@@ -18,7 +18,7 @@ import { PrismaClient } from "@prisma/client";
 import { createClient } from "@supabase/supabase-js";
 import { assertLocalTargets } from "../scripts/lib/env-profile";
 import { seedBuiltInTemplates } from "../src/server/services/workflowTemplate.service";
-import { createBoard } from "../src/server/services/board.service";
+import { createBoardAsActor } from "../src/server/services/board.service";
 import {
   createCard,
   updateCard,
@@ -144,10 +144,10 @@ const ORGS: OrgSpec[] = [
           { title: "Vent hood installation", column: "Scheduled", priority: "HIGH", startIn: 4, dueIn: 6, assignees: ["sam"], blocked: { by: "HVAC installation" }, location: "Kitchen line" },
           { title: "Kitchen equipment delivery", column: "Scheduled", dueIn: 1, assignees: ["priya"], labels: ["vendor"] },
           { title: "Certificate of Occupancy", column: "Backlog", priority: "URGENT", dueIn: 30, assignees: ["alex"], labels: ["permit"] },
-          { title: "Electrical inspection", column: "Punch List", type: "Inspection", priority: "HIGH", dueIn: -2, assignees: ["contact:Brightline Electric"], approver: "alex", parent: "Certificate of Occupancy", labels: ["permit"] },
+          { title: "Electrical inspection", column: "Inspection / Review", type: "Inspection", priority: "HIGH", dueIn: -2, assignees: ["contact:Brightline Electric"], approver: "alex", parent: "Certificate of Occupancy", labels: ["permit"] },
           { title: "Fire inspection", column: "Backlog", type: "Inspection", dueIn: 10, parent: "Certificate of Occupancy", labels: ["permit"] },
           { title: "Health inspection", column: "Backlog", type: "Inspection", dueIn: 14, parent: "Certificate of Occupancy", labels: ["permit"] },
-          { title: "Final punch-list completion", column: "Backlog", type: "Punch Item", dueIn: 25, checklist: [["Touch-up paint", false], ["Replace cracked tile", false], ["Label breaker panel", false]] },
+          { title: "Final punch-list completion", column: "Backlog", type: "Punch List", dueIn: 25, checklist: [["Touch-up paint", false], ["Replace cracked tile", false], ["Label breaker panel", false]] },
           { title: "Grease interceptor permit", column: "In Progress", priority: "URGENT", dueIn: -1, blocked: { reason: "Waiting on city plan review comments" }, labels: ["permit", "urgent"], comments: [["priya", "City said 5 business days — following up Friday."]] },
         ],
       },
@@ -187,9 +187,9 @@ const ORGS: OrgSpec[] = [
         template: "IT_DEV",
         cards: [
           { title: "Website enhancements", column: "In Progress", type: "Feature", dueIn: 8, assignees: ["sam"] },
-          { title: "Catering menu updates", column: "In Review", type: "Task", dueIn: 2, assignees: ["sam"] },
+          { title: "Catering menu updates", column: "Code Review", type: "Task", dueIn: 2, assignees: ["sam"] },
           { title: "TV menu deployment", column: "To Do", type: "Feature", dueIn: 5 },
-          { title: "POS integration", column: "Blocked", type: "Feature", priority: "HIGH", dueIn: -4, assignees: ["sam"], blocked: { reason: "Waiting on POS vendor API credentials" } },
+          { title: "POS integration", column: "In Progress", type: "Feature", priority: "HIGH", dueIn: -4, assignees: ["sam"], blocked: { reason: "Waiting on POS vendor API credentials" } },
           { title: "Infrastructure improvements", column: "Backlog", type: "Task", priority: "LOW" },
           { title: "Security updates", column: "To Do", type: "Task", priority: "URGENT", dueIn: 0, assignees: ["sam"] },
           { title: "Bug fixes", column: "Done", type: "Bug", dueIn: -3, assignees: ["sam"] },
@@ -260,7 +260,7 @@ async function seedOrg(spec: OrgSpec, userIds: Record<PersonKey, string>) {
     const template = boardSpec.template
       ? await prisma.workflowTemplate.findFirstOrThrow({ where: { organizationId, key: boardSpec.template } })
       : null;
-    const board = await createBoard(prisma, {
+    const board = await createBoardAsActor(prisma, {
       organizationId,
       actorId,
       name: boardSpec.name,

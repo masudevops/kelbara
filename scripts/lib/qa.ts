@@ -18,7 +18,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { PrismaClient } from "@prisma/client";
 import { EnvGuardError, sharedLocalStateDir } from "./env-profile";
 import { seedBuiltInTemplates } from "../../src/server/services/workflowTemplate.service";
-import { createBoard } from "../../src/server/services/board.service";
+import { createBoardAsActor } from "../../src/server/services/board.service";
 import { createCard } from "../../src/server/services/card.service";
 
 export type QaTarget = "production" | "local";
@@ -200,7 +200,7 @@ export async function provisionQa(params: {
       const template = spec.template
         ? await prisma.workflowTemplate.findFirstOrThrow({ where: { organizationId, key: spec.template } })
         : null;
-      const board = await createBoard(prisma, {
+      const board = await createBoardAsActor(prisma, {
         organizationId,
         actorId: qaAdmin.id,
         name: spec.name,
