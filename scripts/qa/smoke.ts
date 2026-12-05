@@ -265,6 +265,7 @@ async function main() {
       await owner.selectOption({ index: 1 });
       await page.waitForTimeout(1500);
       if (!(await owner.inputValue())) throw new Error("owner didn't stick");
+      await panel.getByLabel("Task ID to link").waitFor({ timeout: 15000 }); // dependencies section (2.5)
       await panel.getByRole("button", { name: "Close" }).click();
       return taskKey;
     });

@@ -30,6 +30,7 @@ import {
 } from "@/lib/optimistic";
 import { AttachmentsSection } from "./AttachmentsSection";
 import { AssigneePicker } from "./AssigneePicker";
+import { DependenciesSection } from "./DependenciesSection";
 import { LabelPicker } from "./LabelPicker";
 import { parseIdList, prefKey, toggleId, usePref } from "@/lib/prefs";
 import { CustomFieldsSection } from "./CustomFieldsSection";
@@ -1020,6 +1021,13 @@ export function CardDetailPanel({
             <SectionToggle icon={Paperclip} label="Attachments" {...sectionProps("attachments")} />
             <AttachmentsSection cardId={cardId} organizationId={card.organizationId} />
           </fieldset>
+
+          <DependenciesSection
+            cardId={cardId}
+            boardId={card.boardId}
+            readOnly={readOnly}
+            onOpenCard={onOpenCard}
+          />
 
           {/* Sub-tasks (children) */}
           {card.children.length > 0 && (

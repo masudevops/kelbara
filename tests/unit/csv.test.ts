@@ -62,6 +62,7 @@ const card = (overrides: Partial<BoardCard> = {}): BoardCard => ({
   _count: { comments: 3, attachments: 0 },
   key: "CON-007",
   owner: { id: "u1", email: "ana@example.com", fullName: "Ana" },
+  dependsOn: [],
   number: 7,
   parent: null,
   approverId: null,

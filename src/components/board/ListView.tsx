@@ -34,7 +34,7 @@ import {
   type ListGroupBy,
   type ListPrefs,
 } from "./listTable";
-import { PRIORITY_META, type BoardCard, type CardTypeOption, type ContactOption, type LabelOption, type MemberOption } from "./types";
+import { PRIORITY_META, openBlockers, type BoardCard, type CardTypeOption, type ContactOption, type LabelOption, type MemberOption } from "./types";
 
 type Status = { id: string; name: string; requiresApproval: boolean };
 type MutationError = { message: string; data?: { code?: string } | null };
@@ -138,7 +138,19 @@ export function ListView({
     refresh();
   };
   const update = trpc.card.update.useMutation({ onError: (e) => onFail(e, "Couldn't save that change."), onSettled: refresh });
-  const move = trpc.card.move.useMutation({ onError: (e) => onFail(e, "Couldn't change the status."), onSettled: refresh });
+  const move = trpc.card.move.useMutation({
+    onSuccess: (res) => {
+      // Roadmap 2.5: allowed, but say so.
+      if (res.openBlockers > 0) {
+        toast(
+          `"${res.title}" is done, but ${res.openBlockers === 1 ? "a task it waits on isn't" : `${res.openBlockers} tasks it waits on aren't`} finished yet.`,
+          "error",
+        );
+      }
+    },
+    onError: (e) => onFail(e, "Couldn't change the status."),
+    onSettled: refresh,
+  });
   const setOwner = trpc.card.setOwner.useMutation({ onError: (e) => onFail(e, "Couldn't change the owner."), onSettled: refresh });
   const toggleBlocked = trpc.card.toggleBlocked.useMutation({ onError: (e) => onFail(e, "Couldn't update blocked."), onSettled: refresh });
   const archive = trpc.card.setArchived.useMutation({ onError: (e) => onFail(e, "Couldn't archive that task."), onSettled: refresh });
@@ -431,6 +443,14 @@ export function ListView({
             {card.isBlocked && <Ban className="h-3.5 w-3.5 text-danger" aria-hidden />}
           </label>
         );
+      case "waitingOn": {
+        const open = openBlockers(card);
+        return (
+          <span className="block truncate text-sm text-ink-muted" title={open.map((b) => `${b.key} ${b.title}`).join(", ")}>
+            {open.map((b) => b.key).join(", ")}
+          </span>
+        );
+      }
       case "checklist": {
         const total = card.checklistItems.length;
         if (total === 0) return <span className="text-sm text-ink-muted">—</span>;

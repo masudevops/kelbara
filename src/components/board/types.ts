@@ -27,6 +27,10 @@ export type BoardCard = {
   /// Responsible owner (roadmap 2.4): one of `assignees`; the rest are
   /// collaborators.
   owner: { id: string; email: string; fullName: string | null } | null;
+  /// Tasks this one waits on (roadmap 2.5).
+  dependsOn: {
+    blocker: { id: string; key: string; title: string; archivedAt: Date | null; column: { isDoneColumn: boolean } };
+  }[];
   labels: { label: { id: string; name: string; color: string } }[];
   checklistItems: { id: string; text: string; isDone: boolean }[];
   _count: { comments: number; attachments: number };
@@ -70,3 +74,8 @@ export const PRIORITY_META: Record<
   HIGH: { label: "High", color: "#D98324", text: "var(--priority-high)" },
   URGENT: { label: "Urgent", color: "#C1440E", text: "var(--priority-urgent)" },
 };
+
+/// The tasks a card still waits on: blockers that aren't done or archived.
+export function openBlockers(card: Pick<BoardCard, "dependsOn">) {
+  return card.dependsOn.map((d) => d.blocker).filter((b) => !b.archivedAt && !b.column.isDoneColumn);
+}

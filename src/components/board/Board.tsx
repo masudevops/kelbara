@@ -99,7 +99,17 @@ export function Board({
   }
 
   const utils = trpc.useUtils();
-  const moveCard = trpc.card.move.useMutation();
+  const moveCard = trpc.card.move.useMutation({
+    onSuccess: (res) => {
+      // Roadmap 2.5: allowed, but say so.
+      if (res.openBlockers > 0) {
+        toast(
+          `"${res.title}" is done, but ${res.openBlockers === 1 ? "a task it waits on isn't" : `${res.openBlockers} tasks it waits on aren't`} finished yet.`,
+          "error",
+        );
+      }
+    },
+  });
   const createCard = trpc.card.create.useMutation();
   const updateCard = trpc.card.update.useMutation();
   const setAssignees = trpc.card.setAssignees.useMutation();
