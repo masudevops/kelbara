@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Ban } from "lucide-react";
+import { dayAsLocalDate } from "@/lib/dates";
 import { trpc } from "@/trpc/client";
 import { useRealtimeBoard } from "@/hooks/useRealtimeBoard";
 import { CardDetailPanel } from "@/components/card-detail/CardDetailPanel";
@@ -105,8 +106,8 @@ export function TimelineView({
             )}
 
             {scheduled.map((card) => {
-              const start = card.startDate ? new Date(card.startDate) : new Date(card.dueDate!);
-              const end = card.dueDate ? new Date(card.dueDate) : start;
+              const start = dayAsLocalDate(card.startDate ?? card.dueDate!);
+              const end = card.dueDate ? dayAsLocalDate(card.dueDate) : start;
               const barStartOffset = dayOffset(rangeStart, start);
               const barEndOffset = dayOffset(rangeStart, end);
               const left = Math.max(barStartOffset, 0) * DAY_WIDTH;

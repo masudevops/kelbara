@@ -14,7 +14,7 @@ export default async function MyWorkPage({
 
   return (
     <div className="mx-auto w-full max-w-4xl flex-1 px-6 py-10">
-      <PageHeader title="My Work" description="Everything assigned to you, across every board in this workspace." />
+      <PageHeader title="My Work" description="Your tasks and sign-off requests across every board in this workspace, by what needs attention first." />
       <MyWorkView organizationId={organization.id} orgSlug={orgSlug} initialCards={cards} />
     </div>
   );

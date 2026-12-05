@@ -90,23 +90,45 @@ export const cardRouter = router({
   /// on top of that; a card with several assignees shows up once for
   /// each of them, not just for a single "primary" one.
   /// `isOwner` marks the tasks the caller is responsible for (roadmap 2.4).
+  /// Roadmap 2.7: also tasks waiting on the caller's sign-off (even if not
+  /// assigned), and when each closed task reached its closed column.
   listAssignedToMe: protectedProcedure.input(listAssignedToMeSchema).query(async ({ ctx, input }) => {
     const cards = await ctx.db.card.findMany({
       where: {
         organizationId: input.organizationId,
         archivedAt: null,
         board: { archivedAt: null },
-        assignees: { some: { userId: ctx.userId } },
+        OR: [
+          { assignees: { some: { userId: ctx.userId } } },
+          { approverId: ctx.userId, approvedAt: null, column: { isDoneColumn: false } },
+        ],
       },
       include: {
         board: { select: { id: true, name: true } },
-        column: { select: { name: true, isDoneColumn: true } },
+        column: { select: { name: true, isDoneColumn: true, category: true } },
         cardType: { select: { name: true, color: true } },
         workstream: { select: { id: true, name: true, color: true } },
+        assignees: { where: { userId: ctx.userId }, select: { userId: true } },
       },
       orderBy: { dueDate: "asc" },
     });
-    return cards.map((card) => ({ ...card, isOwner: card.ownerId === ctx.userId }));
+    // A closed task's last move was into its closed column.
+    const closedIds = cards.filter((c) => c.column.isDoneColumn).map((c) => c.id);
+    const lastMoves = closedIds.length
+      ? await ctx.db.auditLog.groupBy({
+          by: ["cardId"],
+          where: { cardId: { in: closedIds }, action: "CARD_MOVED" },
+          _max: { createdAt: true },
+        })
+      : [];
+    const movedAt = new Map(lastMoves.map((m) => [m.cardId, m._max.createdAt]));
+    return cards.map(({ assignees, ...card }) => ({
+      ...card,
+      isOwner: card.ownerId === ctx.userId,
+      isAssignee: assignees.length > 0,
+      awaitingMySignoff: card.approverId === ctx.userId && !card.approvedAt && !card.column.isDoneColumn,
+      completedAt: card.column.isDoneColumn ? (movedAt.get(card.id) ?? card.createdAt) : null,
+    }));
   }),
 
   byId: protectedProcedure.input(cardByIdSchema).query(async ({ ctx, input }) => {
