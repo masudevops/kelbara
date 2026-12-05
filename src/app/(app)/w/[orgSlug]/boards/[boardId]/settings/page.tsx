@@ -3,6 +3,7 @@ import { requireServerCaller, callOrNotFound } from "@/server/caller";
 import { ColumnsManager } from "./ColumnsManager";
 import { CardTypesManager } from "@/components/board/CardTypesManager";
 import { WorkstreamsManager } from "@/components/board/WorkstreamsManager";
+import { TemplateUpgrade } from "@/components/board/TemplateUpgrade";
 import { CustomFieldsManager } from "@/components/board/CustomFieldsManager";
 import { AutomationsManager } from "@/components/board/AutomationsManager";
 import { SaveAsTemplateButton } from "@/components/board/SaveAsTemplateButton";
@@ -65,6 +66,10 @@ export default async function BoardSettingsPage({
 
       {board.access.canConfigure && (
       <>
+      <div id="template" className="scroll-mt-6">
+        <TemplateUpgrade boardId={boardId} />
+      </div>
+
       <div id="columns" className="scroll-mt-6">
         <h2 className="mb-1 text-sm font-semibold text-ink">Columns</h2>
         <p className="mb-3 text-sm text-ink-muted">Rename, reorder, add, or delete columns.</p>

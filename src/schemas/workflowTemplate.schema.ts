@@ -11,6 +11,8 @@ export const saveBoardAsTemplateSchema = z.object({
   description: z.string().trim().max(300).optional(),
 });
 
+export const templateUpgradeSchema = z.object({ boardId: z.string() });
+
 export const deleteWorkflowTemplateSchema = z.object({
   templateId: z.string(),
 });

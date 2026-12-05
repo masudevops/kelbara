@@ -9,10 +9,10 @@ export default async function NewBoardPage({
   const { orgSlug } = await params;
   const caller = await requireServerCaller();
   const organization = await getOrgBySlugOrNotFound(caller, orgSlug);
-  const templates = await caller.workflowTemplate.list({ organizationId: organization.id });
+  const templates = await caller.workflowTemplate.gallery({ organizationId: organization.id });
 
   return (
-    <div className="mx-auto w-full max-w-2xl flex-1 px-6 py-10">
+    <div className="mx-auto w-full max-w-3xl flex-1 px-6 py-10">
       <h1 className="mb-6 text-xl font-semibold text-ink">New board</h1>
       <NewBoardForm
         organizationId={organization.id}

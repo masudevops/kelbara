@@ -52,6 +52,37 @@ async function openCardActions(page: Page, card: Locator, title: string) {
   await button.click({ timeout: 5000 });
 }
 
+/// Archives every "QA smoke …" task on the QA board, then permanently
+/// deletes the archived ones. Uses the List view's checkboxes instead of
+/// the hover-only card menu, and also clears leftovers from earlier runs
+/// that failed before their cleanup. Returns how many were removed.
+async function sweepSmokeTasks(page: Page, boardUrl: string): Promise<number> {
+  await page.goto(`${boardUrl}/list`);
+  await page.getByLabel("Find tasks").fill("QA smoke");
+  await page.waitForTimeout(500);
+  const rows = page.getByRole("checkbox", { name: /^Select [A-Z0-9]+-\d+$/ });
+  if ((await rows.count()) > 0) {
+    await page.getByLabel("Select all shown tasks").check();
+    await page.getByRole("button", { name: "Archive", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Archive" }).click();
+    await rows.first().waitFor({ state: "detached", timeout: 30000 });
+  }
+  await page.goto(`${boardUrl}/settings#archived`);
+  const section = page.locator("#archived");
+  await section.waitFor({ timeout: 30000 });
+  await page.waitForTimeout(1000);
+  let removed = 0;
+  for (; removed < 25; removed++) {
+    const button = section.getByRole("button", { name: /^Delete "QA smoke .*" permanently$/ }).first();
+    if ((await button.count()) === 0) break;
+    const label = await button.getAttribute("aria-label");
+    await button.click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Delete permanently" }).click();
+    await section.getByRole("button", { name: label!, exact: true }).waitFor({ state: "detached", timeout: 15000 });
+  }
+  return removed;
+}
+
 async function check(name: string, fn: () => Promise<string | void>) {
   try {
     const detail = await fn();
@@ -179,6 +210,8 @@ async function main() {
   const page = await browser.newPage({ viewport: { width: 1400, height: 950 } });
   watch(page);
   let slug = "";
+  let boardUrl = "";
+  let cleanedUp = false;
   try {
     await check("app loads", async () => {
       const res = await page.goto(`${base}/login`);
@@ -218,7 +251,6 @@ async function main() {
       await page.getByText(/Board overview|No boards yet/).first().waitFor({ timeout: 30000 });
     });
 
-    let boardUrl = "";
     await check("QA board", async () => {
       await page.goto(`${base}/w/${slug}/boards`);
       const link = page.getByRole("link", { name: new RegExp(`^${BOARD}`) }).first();
@@ -325,6 +357,26 @@ async function main() {
       await page.goto(boardUrl);
     });
 
+    // Roadmap 3.6, validation only: nothing is created.
+    await check("template gallery (no write)", async () => {
+      await page.goto(`${base}/w/${slug}/boards/new`);
+      await page.getByRole("button", { name: /^Construction/ }).click();
+      const details = page.getByRole("region", { name: "Construction template details" });
+      await details.getByText("Inspection / Review", { exact: true }).waitFor({ timeout: 30000 });
+      await details.getByText("Electrical", { exact: true }).waitFor();
+      await page.getByRole("button", { name: /^Software Development/ }).click();
+      await page.getByRole("region", { name: "Software Development template details" }).getByText("Code Review", { exact: true }).waitFor();
+      // The suggestion loads after the template switch.
+      let placeholder: string | null = null;
+      for (let i = 0; i < 20 && !/^DEV\d*$/.test(placeholder ?? ""); i++) {
+        await page.waitForTimeout(500);
+        placeholder = await page.locator("#board-prefix").getAttribute("placeholder");
+      }
+      if (!/^DEV\d*$/.test(placeholder ?? "")) throw new Error(`unexpected prefix suggestion "${placeholder}"`);
+      await page.goto(boardUrl);
+      return placeholder ?? undefined;
+    });
+
     for (const view of ["List", "Backlog", "Calendar", "Timeline"]) {
       await check(`${view} view`, async () => {
         await page.getByRole("navigation", { name: "Board views" }).getByRole("link", { name: view }).click();
@@ -348,17 +400,10 @@ async function main() {
     });
 
     await check("archive + permanent delete (cleanup)", async () => {
-      await page.goto(boardUrl);
-      const card = page.locator("[role=button]", { hasText: edited }).first();
-      await openCardActions(page, card, edited);
-      await page.getByRole("menuitem", { name: "Archive" }).click();
-      await page.getByText(/Archived "/).waitFor({ timeout: 15000 });
-      await page.goto(`${boardUrl}/settings#archived`);
-      const section = page.locator("#archived");
-      await section.getByText(edited).waitFor({ timeout: 30000 });
-      await section.getByRole("button", { name: `Delete "${edited}" permanently` }).click();
-      await page.getByRole("alertdialog").getByRole("button", { name: "Delete permanently" }).click();
-      await page.getByText(/permanently deleted/).waitFor({ timeout: 15000 });
+      const removed = await sweepSmokeTasks(page, boardUrl);
+      cleanedUp = true;
+      if (removed < 1) throw new Error("the smoke task wasn't archived and deleted");
+      return removed > 1 ? `${removed} incl. leftovers from earlier runs` : undefined;
     });
 
     await memberChecks(browser, page);
@@ -370,6 +415,12 @@ async function main() {
     const shot = path.join(os.tmpdir(), `kelbara-smoke-${target}-failure.png`);
     await page.screenshot({ path: shot, fullPage: true }).catch(() => {});
     console.log(`  screenshot: ${shot}`);
+    // Best effort: don't leave the smoke task behind when a check failed.
+    if (boardUrl && !cleanedUp) {
+      await sweepSmokeTasks(page, boardUrl)
+        .then((n) => console.log(`  cleanup after failure: removed ${n} smoke task(s)`))
+        .catch((e) => console.log(`  cleanup after failure didn't finish: ${(e as Error).message.split("\n")[0]}`));
+    }
     throw err;
   } finally {
     await browser.close();
