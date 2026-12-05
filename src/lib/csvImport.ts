@@ -9,6 +9,7 @@ export const IMPORT_FIELDS = [
   "title",
   "status",
   "type",
+  "workstream",
   "priority",
   "owner",
   "assignees",
@@ -31,6 +32,7 @@ export type ImportLookups = {
   /// Board columns in board order.
   columns: { id: string; name: string; isDoneColumn: boolean; requiresApproval: boolean }[];
   cardTypes: { id: string; name: string }[];
+  workstreams: { id: string; name: string }[];
   labels: { id: string; name: string }[];
   /// Workspace members who can see this board.
   people: { userId: string; email: string; fullName: string | null }[];
@@ -41,6 +43,7 @@ export type ImportDraft = {
   title: string;
   columnId: string;
   cardTypeId: string | null;
+  workstreamId: string | null;
   priority: Priority;
   ownerId: string | null;
   assignees: ({ userId: string } | { contactId: string })[];
@@ -91,6 +94,7 @@ export function resolveImportRows(rows: ImportRow[], lookups: ImportLookups): Im
   };
   const columns = byName(lookups.columns);
   const types = byName(lookups.cardTypes);
+  const workstreams = byName(lookups.workstreams);
   const labels = byName(lookups.labels);
   const contacts = byName(lookups.contacts);
   const defaultColumn = lookups.columns.find((c) => !c.isDoneColumn && !c.requiresApproval) ?? lookups.columns[0];
@@ -128,6 +132,13 @@ export function resolveImportRows(rows: ImportRow[], lookups: ImportLookups): Im
       const found = types.get(norm(row.type));
       if (!found) fail(`Type "${row.type.trim()}" doesn't exist on this board.`);
       else cardTypeId = found.id;
+    }
+
+    let workstreamId: string | null = null;
+    if (row.workstream?.trim()) {
+      const found = workstreams.get(norm(row.workstream));
+      if (!found) fail(`Workstream "${row.workstream.trim()}" doesn't exist on this board.`);
+      else workstreamId = found.id;
     }
 
     let priority: Priority = "MEDIUM";
@@ -205,6 +216,7 @@ export function resolveImportRows(rows: ImportRow[], lookups: ImportLookups): Im
         title,
         columnId: column.id,
         cardTypeId,
+        workstreamId,
         priority,
         ownerId,
         assignees,
@@ -235,6 +247,9 @@ const HEADER_ALIASES: Record<string, ImportField> = {
   stage: "status",
   type: "type",
   "card type": "type",
+  workstream: "workstream",
+  stream: "workstream",
+  trade: "workstream",
   priority: "priority",
   owner: "owner",
   "responsible owner": "owner",

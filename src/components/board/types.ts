@@ -20,6 +20,8 @@ export type BoardCard = {
   position: string;
   description: string | null;
   cardType: { id: string; name: string; color: string } | null;
+  /// Board workstream (roadmap 2.3).
+  workstream: { id: string; name: string; color: string } | null;
   assignees: {
     user: { id: string; email: string; fullName: string | null } | null;
     contact: { id: string; name: string } | null;
@@ -54,6 +56,7 @@ export type BoardColumn = {
 };
 
 export type CardTypeOption = { id: string; name: string; color: string };
+export type WorkstreamOption = { id: string; name: string; color: string };
 export type MemberOption = {
   userId: string;
   email: string;

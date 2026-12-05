@@ -28,6 +28,7 @@ const card = (o: Partial<BoardCard>): BoardCard => ({
   position: "a0",
   description: null,
   cardType: null,
+  workstream: null,
   assignees: [],
   owner: null,
   dependsOn: [],
@@ -134,5 +135,27 @@ describe("normalizeTaskKey", () => {
     expect(normalizeTaskKey(" Con-0012 ")).toBe("CON-012");
     expect(normalizeTaskKey("IT-1234")).toBe("IT-1234");
     expect(normalizeTaskKey("pour slab")).toBeNull();
+  });
+});
+
+describe("workstreams (roadmap 2.3)", () => {
+  const civil = { id: "w1", name: "Civil", color: "#000" };
+  const electrical = { id: "w2", name: "Electrical", color: "#000" };
+  // Board order: Electrical before Civil, not alphabetical.
+  const wctx: ListContext = { ...ctx, workstreamOrder: new Map([["w2", 0], ["w1", 1]]) };
+  const x = { ...a, workstream: civil };
+  const y = { ...b, workstream: electrical };
+  const z = { ...c, workstream: null };
+
+  it("groups in board order with 'No workstream' last", () => {
+    expect(groupCards([x, z, y], "workstream", wctx).map((g) => g.label)).toEqual(["Electrical", "Civil", "No workstream"]);
+  });
+
+  it("sorts by board order, tasks without one last", () => {
+    expect(sortCards([z, x, y], { key: "workstream", dir: "asc" }, wctx).map((t) => t.id)).toEqual(["b", "a", "c"]);
+  });
+
+  it("keeps a saved workstream grouping", () => {
+    expect(parseListPrefs(JSON.stringify({ groupBy: "workstream" })).groupBy).toBe("workstream");
   });
 });

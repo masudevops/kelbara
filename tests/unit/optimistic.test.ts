@@ -23,6 +23,7 @@ const baseCard = {
   startDate: null as Date | null,
   dueDate: new Date("2026-12-10T00:00:00.000Z") as Date | null,
   cardTypeId: "t1" as string | null,
+  workstreamId: null as string | null,
   location: null as string | null,
   parentCardId: null as string | null,
   isBlocked: false,

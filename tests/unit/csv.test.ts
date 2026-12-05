@@ -50,6 +50,7 @@ const card = (overrides: Partial<BoardCard> = {}): BoardCard => ({
   position: "a0",
   description: null,
   cardType: { id: "t1", name: "Task", color: "#000" },
+  workstream: null,
   assignees: [
     { user: { id: "u1", email: "ana@example.com", fullName: "Ana" }, contact: null },
     { user: null, contact: { id: "k1", name: "Acme Concrete" } },
@@ -88,7 +89,7 @@ describe("buildBacklogRows", () => {
       fieldValues: {},
     });
     expect(rows).toHaveLength(3);
-    expect(rows[0].slice(0, 5)).toEqual(["ID", "Title", "Status", "Type", "Priority"]);
+    expect(rows[0].slice(0, 6)).toEqual(["ID", "Title", "Status", "Type", "Workstream", "Priority"]);
     expect(rows[2][1]).toBe("Second");
   });
 
@@ -98,6 +99,7 @@ describe("buildBacklogRows", () => {
     expect(get("ID")).toBe("CON-007");
     expect(get("Status")).toBe("In Progress");
     expect(get("Priority")).toBe("High");
+    expect(get("Workstream")).toBe("");
     expect(get("Owner")).toBe("Ana");
     expect(get("Assignees")).toBe("Ana; Acme Concrete (contact)");
     expect(get("Labels")).toBe("Site");

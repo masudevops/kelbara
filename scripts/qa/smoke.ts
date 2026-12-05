@@ -237,6 +237,23 @@ async function main() {
       return existed ? "existing" : "created";
     });
 
+    // Roadmap 2.3. Set up once on the QA board, then reused on later runs.
+    const STREAM = "QA stream";
+    await check("workstreams in board settings", async () => {
+      await page.goto(`${boardUrl}/settings#workstreams`);
+      const section = page.locator("#workstreams");
+      await section.getByRole("heading", { name: "Workstreams" }).waitFor({ timeout: 30000 });
+      const exists = (await section.getByRole("button", { name: `Delete ${STREAM}` }).count()) > 0;
+      if (!exists) {
+        await section.getByLabel("New workstream name").fill(STREAM);
+        await section.getByRole("button", { name: "Add" }).click();
+      }
+      await section.getByRole("button", { name: `Delete ${STREAM}` }).waitFor({ timeout: 15000 });
+      await page.goto(boardUrl);
+      await page.getByRole("navigation", { name: "Board views" }).waitFor();
+      return exists ? "existing" : "created";
+    });
+
     const title = `QA smoke ${new Date().toISOString()}`;
     await check("create task", async () => {
       await page.getByRole("button", { name: "New task" }).click();
@@ -256,7 +273,7 @@ async function main() {
 
     const edited = `${title} (edited)`;
     let taskKey = "";
-    await check("task ID and owner", async () => {
+    await check("task ID, owner and workstream", async () => {
       const panel = page.getByRole("dialog", { name: `${edited} details` });
       const label = (await panel.getByRole("button", { name: /^Task ID .+\. Copy$/ }).getAttribute("aria-label")) ?? "";
       taskKey = /^Task ID (\S+)\./.exec(label)?.[1] ?? "";
@@ -265,6 +282,10 @@ async function main() {
       await owner.selectOption({ index: 1 });
       await page.waitForTimeout(1500);
       if (!(await owner.inputValue())) throw new Error("owner didn't stick");
+      const stream = panel.locator("#card-workstream");
+      await stream.selectOption({ label: STREAM });
+      await page.waitForTimeout(1500);
+      if (!(await stream.inputValue())) throw new Error("workstream didn't stick");
       await panel.getByLabel("Task ID to link").waitFor({ timeout: 15000 }); // dependencies section (2.5)
       await panel.getByRole("button", { name: "Close" }).click();
       return taskKey;
@@ -285,6 +306,7 @@ async function main() {
       await page.getByRole("menuitem", { name: /High/ }).click();
       await page.waitForTimeout(1000);
       if (!(await card.innerText()).includes("High")) throw new Error("priority didn't change");
+      if (!(await card.innerText()).includes(STREAM)) throw new Error("workstream not shown on the card");
     });
 
     await check("workflow categories in board settings", async () => {

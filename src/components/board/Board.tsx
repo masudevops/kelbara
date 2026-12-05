@@ -25,7 +25,15 @@ import type { QuickAction } from "./CardQuickActions";
 import { BOARD_REFRESH_EVENT } from "./BoardHeader";
 import { parseIdList, prefKey, toggleId, usePref } from "@/lib/prefs";
 import { BoardProgressBar } from "./BoardProgressBar";
-import { BoardFilterBar, EMPTY_BOARD_FILTERS, hasActiveFilters, matchesOwner, type BoardFilters } from "./BoardFilterBar";
+import {
+  BoardFilterBar,
+  EMPTY_BOARD_FILTERS,
+  hasActiveFilters,
+  matchesOwner,
+  matchesWorkstream,
+  type BoardFilters,
+} from "./BoardFilterBar";
+import { useWorkstreams } from "./useWorkstreams";
 import {
   computeBands,
   groupCardsByBand,
@@ -66,6 +74,7 @@ export function Board({
   const [activeCardId, setActiveCardId] = useState<string | null>(null);
   const [openCardId, setOpenCardId] = useState<string | null>(null);
   const [filters, setFilters] = useState<BoardFilters>(EMPTY_BOARD_FILTERS);
+  const workstreams = useWorkstreams(boardId);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [highlightedColumnId, setHighlightedColumnId] = useState<string | null>(null);
   // Refused drops (sign-off gate, Epic 16) and failed optimistic saves
@@ -142,6 +151,7 @@ export function Board({
   const bands = computeBands(
     columns.flatMap((c) => c.cards),
     groupBy,
+    workstreams,
   );
 
   // Filtering only narrows what's rendered — `columns` itself (the real
@@ -155,6 +165,7 @@ export function Board({
           if (filters.assigneeId && !card.assignees.some((a) => a.user?.id === filters.assigneeId)) return false;
           if (!matchesOwner(card, filters.ownerId)) return false;
           if (filters.cardTypeId && card.cardType?.id !== filters.cardTypeId) return false;
+          if (!matchesWorkstream(card, filters.workstreamId)) return false;
           if (filters.priority && card.priority !== filters.priority) return false;
           if (filters.labelId && !card.labels.some(({ label }) => label.id === filters.labelId)) return false;
           if (filters.blockedOnly && !card.isBlocked) return false;
@@ -470,7 +481,7 @@ export function Board({
     <>
       {/* Desktop/tablet: filters + group-by inline, same as always. */}
       <div className="mb-3 hidden flex-wrap items-start justify-between gap-2 sm:flex">
-        <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} />
+        <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} workstreams={workstreams} />
         <div className="flex shrink-0 items-center gap-3">
         <button
           type="button"
@@ -497,6 +508,7 @@ export function Board({
             <option value="assignee">Assignee</option>
             <option value="priority">Priority</option>
             <option value="type">Type</option>
+            {workstreams.length > 0 && <option value="workstream">Workstream</option>}
           </Select>
         </label>
         </div>
@@ -534,7 +546,7 @@ export function Board({
               </button>
             </div>
             <div className="flex flex-col items-start gap-3">
-              <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} />
+              <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} workstreams={workstreams} />
               <label className="flex w-full items-center justify-between gap-1.5 border-t border-line pt-3 text-sm text-ink">
                 Compact cards
                 <input
@@ -556,6 +568,7 @@ export function Board({
                   <option value="assignee">Assignee</option>
                   <option value="priority">Priority</option>
                   <option value="type">Type</option>
+            {workstreams.length > 0 && <option value="workstream">Workstream</option>}
                 </Select>
               </label>
             </div>

@@ -18,6 +18,7 @@ const FIELD_LABEL: Record<ImportField, string> = {
   title: "Title (required)",
   status: "Status",
   type: "Type",
+  workstream: "Workstream",
   priority: "Priority",
   owner: "Owner",
   assignees: "Assignees / collaborators",

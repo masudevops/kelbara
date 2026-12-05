@@ -228,6 +228,7 @@ async function main() {
         "014_storage_board_access.sql",
       "015_membership_admin_updates.sql",
         "016_card_dependencies.sql",
+        "017_workstreams.sql",
       ]) {
         const sql = fs.readFileSync(path.join(RLS_DIR, file), "utf8");
         await admin.query(sql);

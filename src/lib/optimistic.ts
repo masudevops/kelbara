@@ -29,6 +29,7 @@ export type CardPatch = {
   startDate?: string | null;
   dueDate?: string | null;
   cardTypeId?: string | null;
+  workstreamId?: string | null;
   location?: string | null;
   parentCardId?: string | null;
 };
@@ -40,6 +41,7 @@ type PatchableCard = {
   startDate: Date | null;
   dueDate: Date | null;
   cardTypeId: string | null;
+  workstreamId: string | null;
   location: string | null;
   parentCardId: string | null;
 };
@@ -57,6 +59,7 @@ export function applyCardPatch<T extends PatchableCard>(card: T, patch: CardPatc
   if (patch.startDate !== undefined) changes.startDate = toDate(patch.startDate);
   if (patch.dueDate !== undefined) changes.dueDate = toDate(patch.dueDate);
   if (patch.cardTypeId !== undefined) changes.cardTypeId = patch.cardTypeId;
+  if (patch.workstreamId !== undefined) changes.workstreamId = patch.workstreamId;
   if (patch.location !== undefined) changes.location = patch.location;
   if (patch.parentCardId !== undefined) changes.parentCardId = patch.parentCardId;
   return { ...card, ...changes };
@@ -125,6 +128,7 @@ export function makeTempBoardCard(column: BoardColumn, title: string): BoardCard
     position: generateKeyBetween(last?.position ?? null, null),
     description: null,
     cardType: null,
+    workstream: null,
     assignees: [],
     labels: [],
     checklistItems: [],

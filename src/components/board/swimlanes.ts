@@ -1,14 +1,15 @@
-import type { BoardCard } from "./types";
+import type { BoardCard, WorkstreamOption } from "./types";
 import { PRIORITY_META } from "./types";
 import { assigneeId, assigneeName } from "./assignees";
 
-export type GroupBy = "none" | "owner" | "assignee" | "priority" | "type";
+export type GroupBy = "none" | "owner" | "assignee" | "priority" | "type" | "workstream";
 
 export type Band = { key: string; label: string };
 
 const UNASSIGNED_KEY = "__unassigned__";
 const NO_OWNER_KEY = "__no_owner__";
 const NO_TYPE_KEY = "__none__";
+const NO_WORKSTREAM_KEY = "__no_workstream__";
 const PRIORITY_ORDER = ["URGENT", "HIGH", "MEDIUM", "LOW"] as const;
 
 // A card can have several assignees now — for banding purposes (an
@@ -28,6 +29,8 @@ function bandKeyFor(card: BoardCard, groupBy: GroupBy): string {
       return card.priority;
     case "type":
       return card.cardType?.id ?? NO_TYPE_KEY;
+    case "workstream":
+      return card.workstream?.id ?? NO_WORKSTREAM_KEY;
     case "none":
       return "__all__";
   }
@@ -37,8 +40,23 @@ function bandKeyFor(card: BoardCard, groupBy: GroupBy): string {
 /// column's — that's what makes the same band appear in the same
 /// position in every column, so the board still reads as a grid
 /// instead of each column shuffling independently.
-export function computeBands(allCards: BoardCard[], groupBy: GroupBy): Band[] {
+export function computeBands(allCards: BoardCard[], groupBy: GroupBy, workstreams: WorkstreamOption[] = []): Band[] {
   if (groupBy === "none") return [{ key: "__all__", label: "" }];
+
+  // Workstreams keep the board's own order (set in board settings).
+  if (groupBy === "workstream") {
+    const used = new Set(allCards.map((card) => card.workstream?.id));
+    const known = new Set(workstreams.map((w) => w.id));
+    const bands = workstreams.filter((w) => used.has(w.id)).map((w) => ({ key: w.id, label: w.name }));
+    for (const card of allCards) {
+      if (card.workstream && !known.has(card.workstream.id)) {
+        known.add(card.workstream.id);
+        bands.push({ key: card.workstream.id, label: card.workstream.name });
+      }
+    }
+    bands.push({ key: NO_WORKSTREAM_KEY, label: "No workstream" });
+    return bands;
+  }
 
   if (groupBy === "priority") {
     return PRIORITY_ORDER.map((p) => ({ key: p, label: PRIORITY_META[p].label }));
@@ -113,7 +131,9 @@ export function subscribeToGroupBy(callback: () => void) {
 
 export function getStoredGroupBy(boardId: string): GroupBy {
   const saved = localStorage.getItem(`${GROUP_BY_STORAGE_PREFIX}${boardId}`);
-  return saved === "owner" || saved === "assignee" || saved === "priority" || saved === "type" ? saved : "none";
+  return saved === "owner" || saved === "assignee" || saved === "priority" || saved === "type" || saved === "workstream"
+    ? saved
+    : "none";
 }
 
 export function getStoredGroupByServerSnapshot(): GroupBy {

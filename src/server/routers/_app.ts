@@ -20,6 +20,7 @@ import { automationRouter } from "./automation";
 import { workflowTemplateRouter } from "./workflowTemplate";
 import { auditLogRouter } from "./auditLog";
 import { dependencyRouter } from "./dependency";
+import { workstreamRouter } from "./workstream";
 
 export const appRouter = router({
   health: publicProcedure.query(() => ({
@@ -32,6 +33,7 @@ export const appRouter = router({
   boardAccess: boardAccessRouter,
   column: columnRouter,
   cardType: cardTypeRouter,
+  workstream: workstreamRouter,
   customField: customFieldRouter,
   card: cardRouter,
   dependency: dependencyRouter,

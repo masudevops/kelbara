@@ -204,6 +204,7 @@ export async function updateCard(
     startDate?: string | null;
     dueDate?: string | null;
     cardTypeId?: string | null;
+    workstreamId?: string | null;
     location?: string | null;
     parentCardId?: string | null;
   },
@@ -219,6 +220,12 @@ export async function updateCard(
       throw new TRPCError({ code: "BAD_REQUEST", message: "That card type isn't on this board." });
     }
   }
+  if (fields.workstreamId) {
+    const workstream = await db.workstream.findUnique({ where: { id: fields.workstreamId }, select: { boardId: true } });
+    if (workstream?.boardId !== boardId) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "That workstream isn't on this board." });
+    }
+  }
 
   const card = await db.card.update({
     where: { id: cardId },
@@ -230,6 +237,7 @@ export async function updateCard(
         fields.startDate === undefined ? undefined : fields.startDate ? new Date(fields.startDate) : null,
       dueDate: fields.dueDate === undefined ? undefined : fields.dueDate ? new Date(fields.dueDate) : null,
       cardTypeId: fields.cardTypeId,
+      workstreamId: fields.workstreamId,
       location: fields.location,
       parentCardId: fields.parentCardId,
     },
@@ -727,6 +735,7 @@ export async function importCards(
         boardId: params.boardId,
         columnId: column.id,
         cardTypeId: draft.cardTypeId ?? fallbackTypeId,
+        workstreamId: draft.workstreamId,
         title: draft.title,
         description: draft.description,
         priority: draft.priority,

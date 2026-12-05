@@ -5,7 +5,7 @@ import { PRIORITY_META, openBlockers, type BoardCard } from "./types";
 import { assigneeName, collaborators } from "./assignees";
 
 export type SortDir = "asc" | "desc";
-export type ListGroupBy = "none" | "status" | "owner" | "priority" | "type";
+export type ListGroupBy = "none" | "status" | "owner" | "priority" | "type" | "workstream";
 
 export type ListColumn = {
   id: string;
@@ -21,6 +21,7 @@ export const BUILTIN_COLUMNS: ListColumn[] = [
   { id: "title", label: "Title", width: 280, defaultVisible: true, sortable: true },
   { id: "status", label: "Status", width: 150, defaultVisible: true, sortable: true },
   { id: "type", label: "Type", width: 130, defaultVisible: true, sortable: true },
+  { id: "workstream", label: "Workstream", width: 150, defaultVisible: true, sortable: true },
   { id: "priority", label: "Priority", width: 110, defaultVisible: true, sortable: true },
   { id: "owner", label: "Owner", width: 160, defaultVisible: true, sortable: true },
   { id: "collaborators", label: "Collaborators", width: 180, defaultVisible: true, sortable: false },
@@ -65,7 +66,7 @@ export type ListPrefs = {
 
 export const DEFAULT_LIST_PREFS: ListPrefs = { visible: null, widths: {}, sort: null, groupBy: "none" };
 
-const GROUPS: ListGroupBy[] = ["none", "status", "owner", "priority", "type"];
+const GROUPS: ListGroupBy[] = ["none", "status", "owner", "priority", "type", "workstream"];
 
 /// Saved preferences, tolerating anything malformed or out of date.
 export function parseListPrefs(raw: string | null): ListPrefs {
@@ -109,6 +110,8 @@ export type ListContext = {
   /// Column id → name and board order.
   statuses: Map<string, { name: string; order: number }>;
   fieldValues: Record<string, Record<string, string | null>>;
+  /// Workstream id → board order (roadmap 2.3).
+  workstreamOrder?: Map<string, number>;
 };
 
 const PRIORITY_RANK: Record<string, number> = { URGENT: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
@@ -128,6 +131,8 @@ export function sortValue(card: BoardCard, key: string, ctx: ListContext): strin
       return ctx.statuses.get(card.columnId)?.order ?? null;
     case "type":
       return card.cardType?.name.toLowerCase() ?? null;
+    case "workstream":
+      return card.workstream ? (ctx.workstreamOrder?.get(card.workstream.id) ?? card.workstream.name.toLowerCase()) : null;
     case "priority":
       return PRIORITY_RANK[card.priority];
     case "owner":
@@ -207,6 +212,13 @@ export function groupCards(cards: BoardCard[], groupBy: ListGroupBy, ctx: ListCo
         key = card.cardType?.id ?? "__none__";
         label = card.cardType?.name ?? "No type";
         rank = card.cardType ? label.toLowerCase() : "￿";
+        break;
+      case "workstream":
+        key = card.workstream?.id ?? "__none__";
+        label = card.workstream?.name ?? "No workstream";
+        rank = card.workstream
+          ? (ctx.workstreamOrder?.get(card.workstream.id) ?? Number.MAX_SAFE_INTEGER - 1)
+          : Number.MAX_SAFE_INTEGER;
         break;
     }
     const group = groups.get(key) ?? { key, label, cards: [], rank };

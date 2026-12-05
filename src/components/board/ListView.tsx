@@ -18,7 +18,15 @@ import { cn } from "@/lib/utils";
 import { assigneeName, collaborators } from "./assignees";
 import { backlogFileName, buildBacklogRows } from "./backlogCsv";
 import { CsvImportDialog } from "./CsvImportDialog";
-import { BoardFilterBar, EMPTY_BOARD_FILTERS, hasActiveFilters, matchesOwner, type BoardFilters } from "./BoardFilterBar";
+import {
+  BoardFilterBar,
+  EMPTY_BOARD_FILTERS,
+  hasActiveFilters,
+  matchesOwner,
+  matchesWorkstream,
+  type BoardFilters,
+} from "./BoardFilterBar";
+import { useWorkstreams } from "./useWorkstreams";
 import {
   BUILTIN_COLUMNS,
   FIXED_COLUMNS,
@@ -98,17 +106,24 @@ export function ListView({
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
 
+  const workstreams = useWorkstreams(boardId);
+  // The Workstream column only exists on boards that use workstreams.
+  const usesWorkstreams = workstreams.length > 0 || (cards ?? []).some((c) => c.workstream);
   const allColumns = useMemo(
-    () => [...BUILTIN_COLUMNS, ...customFieldColumns(custom?.definitions ?? [], cardTypes)],
-    [custom?.definitions, cardTypes],
+    () => [
+      ...BUILTIN_COLUMNS.filter((c) => c.id !== "workstream" || usesWorkstreams),
+      ...customFieldColumns(custom?.definitions ?? [], cardTypes),
+    ],
+    [custom?.definitions, cardTypes, usesWorkstreams],
   );
   const columns = visibleColumns(allColumns, prefs);
   const ctx: ListContext = useMemo(
     () => ({
       statuses: new Map(statuses.map((s, i) => [s.id, { name: s.name, order: i }])),
       fieldValues: custom?.values ?? {},
+      workstreamOrder: new Map(workstreams.map((w, i) => [w.id, i])),
     }),
-    [statuses, custom?.values],
+    [statuses, custom?.values, workstreams],
   );
 
   const visibleCards = useMemo(() => {
@@ -118,6 +133,7 @@ export function ListView({
         (!filters.assigneeId || card.assignees.some((a) => a.user?.id === filters.assigneeId)) &&
         matchesOwner(card, filters.ownerId) &&
         (!filters.cardTypeId || card.cardType?.id === filters.cardTypeId) &&
+        matchesWorkstream(card, filters.workstreamId) &&
         (!filters.priority || card.priority === filters.priority) &&
         (!filters.labelId || card.labels.some(({ label }) => label.id === filters.labelId)) &&
         (!filters.blockedOnly || card.isBlocked),
@@ -357,6 +373,27 @@ export function ListView({
             ))}
           </select>
         );
+      case "workstream":
+        return (
+          <select
+            className={CELL_CONTROL}
+            value={card.workstream?.id ?? ""}
+            disabled={disabled}
+            aria-label={`Workstream of ${card.key}`}
+            onChange={(e) => {
+              const workstream = workstreams.find((w) => w.id === e.target.value) ?? null;
+              patchCard(card.id, (c) => ({ ...c, workstream }));
+              update.mutate({ cardId: card.id, workstreamId: workstream?.id ?? null });
+            }}
+          >
+            <option value="">No workstream</option>
+            {workstreams.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.name}
+              </option>
+            ))}
+          </select>
+        );
       case "priority":
         return (
           <select
@@ -488,7 +525,7 @@ export function ListView({
             className="w-64 pl-8"
           />
         </div>
-        <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} />
+        <BoardFilterBar filters={filters} onChange={setFilters} members={members} cardTypes={cardTypes} labels={labels} workstreams={workstreams} />
         {hasActiveFilters(filters) && (
           <button type="button" onClick={() => setFilters(EMPTY_BOARD_FILTERS)} className="text-sm text-accent hover:underline">
             Clear filters
@@ -507,6 +544,7 @@ export function ListView({
               <option value="owner">Owner</option>
               <option value="priority">Priority</option>
               <option value="type">Type</option>
+              {usesWorkstreams && <option value="workstream">Workstream</option>}
             </Select>
           </label>
           <Button

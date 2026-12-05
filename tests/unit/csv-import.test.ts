@@ -30,6 +30,7 @@ const lookups: ImportLookups = {
     { id: "done", name: "Done", isDoneColumn: true, requiresApproval: true },
   ],
   cardTypes: [{ id: "t1", name: "Task" }],
+  workstreams: [{ id: "w1", name: "Electrical" }],
   labels: [{ id: "l1", name: "Permit" }],
   people: [
     { userId: "u1", email: "ana@x.test", fullName: "Ana Diaz" },
@@ -89,5 +90,16 @@ describe("resolveImportRows", () => {
     expect(errors.map((e) => e.row)).toEqual([1, 1, 2, 2, 2, 3, 3, 3, 3, 4, 5]);
     expect(errors.find((e) => e.row === 3 && /Sam/.test(e.message))?.message).toMatch(/Use their email/);
     expect(errors.find((e) => e.row === 4)?.message).toMatch(/needs sign-off/);
+  });
+});
+
+describe("resolveImportRows: workstreams", () => {
+  it("matches a workstream by name and rejects unknown ones", () => {
+    const ok = resolveImportRows([{ title: "Wire unit 4", workstream: " electrical " }], lookups);
+    expect(ok.errors).toEqual([]);
+    expect(ok.drafts[0].workstreamId).toBe("w1");
+    const bad = resolveImportRows([{ title: "Paint", workstream: "Finishes" }], lookups);
+    expect(bad.errors[0].message).toMatch(/Workstream "Finishes" doesn't exist/);
+    expect(resolveImportRows([{ title: "No stream" }], lookups).drafts[0].workstreamId).toBeNull();
   });
 });

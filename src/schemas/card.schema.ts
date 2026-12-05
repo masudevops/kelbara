@@ -18,6 +18,7 @@ export const updateCardSchema = z.object({
   startDate: z.string().datetime().nullable().optional(),
   dueDate: z.string().datetime().nullable().optional(),
   cardTypeId: z.string().nullable().optional(),
+  workstreamId: z.string().nullable().optional(),
   location: z.string().max(200).nullable().optional(),
   parentCardId: z.string().nullable().optional(),
 });
@@ -56,6 +57,7 @@ export const importCardsSchema = z.object({
         title: importCell,
         status: importCell,
         type: importCell,
+        workstream: importCell,
         priority: importCell,
         owner: importCell,
         assignees: importCell,

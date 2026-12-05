@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, ChevronDown, CornerLeftUp, Copy, CheckCircle2, Circle, Paperclip, History, BadgeCheck, UserCheck } from "lucide-react";
+import { X, Tag, Flag, User, Calendar, MapPin, Ban, ListChecks, MessageSquare, Archive, ArchiveRestore, Layers, ChevronDown, CornerLeftUp, Copy, CheckCircle2, Circle, Paperclip, History, BadgeCheck, UserCheck, Waypoints } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { Components } from "react-markdown";
@@ -185,6 +185,10 @@ export function CardDetailPanel({
   const { data: boardCards } = trpc.card.listByBoard.useQuery(
     { boardId: card?.boardId ?? "" },
     { enabled: !!card },
+  );
+  const { data: workstreams = [] } = trpc.workstream.list.useQuery(
+    { boardId: card?.boardId ?? "" },
+    { enabled: !!card, staleTime: 60_000 },
   );
 
   const invalidateCard = () => {
@@ -713,6 +717,27 @@ export function CardDetailPanel({
                 ))}
               </Select>
             </div>
+
+            {(workstreams.length > 0 || card.workstreamId) && (
+              <div>
+                <Label htmlFor="card-workstream" className="flex items-center gap-1.5">
+                  <Waypoints className="h-3.5 w-3.5" />
+                  Workstream
+                </Label>
+                <Select
+                  id="card-workstream"
+                  value={card.workstreamId ?? ""}
+                  onChange={(e) => updateCard.mutate({ cardId, workstreamId: e.target.value || null })}
+                >
+                  <option value="">None</option>
+                  {workstreams.map((w) => (
+                    <option key={w.id} value={w.id}>
+                      {w.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            )}
 
             <div>
               <Label className="flex items-center gap-1.5">

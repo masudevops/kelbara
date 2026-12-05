@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { requireServerCaller, callOrNotFound } from "@/server/caller";
 import { ColumnsManager } from "./ColumnsManager";
 import { CardTypesManager } from "@/components/board/CardTypesManager";
+import { WorkstreamsManager } from "@/components/board/WorkstreamsManager";
 import { CustomFieldsManager } from "@/components/board/CustomFieldsManager";
 import { AutomationsManager } from "@/components/board/AutomationsManager";
 import { SaveAsTemplateButton } from "@/components/board/SaveAsTemplateButton";
@@ -25,8 +26,9 @@ export default async function BoardSettingsPage({
     notFound();
   }
 
-  const [cardTypes, automations, labels, members] = await Promise.all([
+  const [cardTypes, workstreams, automations, labels, members] = await Promise.all([
     caller.cardType.list({ boardId }),
+    caller.workstream.list({ boardId }),
     caller.automation.list({ boardId }),
     caller.label.list({ organizationId: organization.id }),
     caller.membership.list({ organizationId: organization.id }),
@@ -56,7 +58,7 @@ export default async function BoardSettingsPage({
       {!board.access.canConfigure && (
         <p className="mb-6 rounded-md border border-line bg-subtle px-3 py-2 text-sm text-ink-muted">
           {board.access.canEdit
-            ? "You can work on this board's tasks. Its setup (columns, card types, fields, automations) is managed by board managers."
+            ? "You can work on this board's tasks. Its setup (columns, card types, workstreams, fields, automations) is managed by board managers."
             : "You have view-only access to this board."}
         </p>
       )}
@@ -75,6 +77,10 @@ export default async function BoardSettingsPage({
           boardId={boardId}
           initialCardTypes={cardTypes}
         />
+      </div>
+
+      <div id="workstreams" className="mt-10 scroll-mt-6">
+        <WorkstreamsManager boardId={boardId} initialWorkstreams={workstreams} />
       </div>
 
       <div id="custom-fields" className="mt-10 scroll-mt-6">
