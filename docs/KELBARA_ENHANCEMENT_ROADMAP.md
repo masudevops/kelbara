@@ -351,6 +351,8 @@ customer boards remain WORKSPACE and there are no customer board roles, so effec
 | 2026-12-04 | #38 | `6b6c3f4` | CSV import + List export; smoke import check (validation only) | ✅ smoke 29/29 |
 | 2026-12-05 | #39 | `38b9d85` | Task dependencies: migration, RLS 016, backfill (0 rows), UI | ✅ smoke 29/29 (after 2 transient failures, see note) |
 | 2026-12-05 | #41 | `63ead95` | Workstreams: backup (1005 rows) → migration → RLS 017 → merge; settings, panel, board/List filter + group, CSV | ✅ smoke 30/30 |
+| 2026-12-05 | #42 | `9e1da56` | Inline sub-tasks (2.6); A1 confirmed fixed | ✅ smoke 30/30 |
+| 2026-12-05 | #43 | `84df839` | My Work sections (2.7) + calendar-day date fix (display only) | ✅ smoke 31/31 |
 
 Note (#39): the first two post-deploy smoke runs failed at a sign-in wait (no-access member, then the
 first check) with no app error; production endpoints answered 200 and the third run passed 29/29.
@@ -557,7 +559,7 @@ dropping it isn't required for any app version.
   are never changed. A separate, explicit per-board "apply" path may come
   later (e.g. adopting status categories).
 
-### Phase 2 schema batch (design pending — files drafted, never auto-applied)
+### Phase 2 schema batch (shipped; M6 optional polish still open)
 
 | ID | Change | Notes |
 |---|---|---|
@@ -569,7 +571,7 @@ dropping it isn't required for any app version.
 | M6 | Audit enum values `CARD_ARCHIVED/RESTORED` | Optional polish over S2 |
 | M7 | Blocker metadata | `blockedSince` derivable from latest `CARD_BLOCKED` audit row → **no column needed** unless audit retention changes |
 | M8 | Board access | See S3 |
-| — | Workstreams | Evaluate first: labels are org-scoped; SELECT custom fields are per card type. Likely needs a board-scoped table — decision recorded with the batch |
+| — | Workstreams | Shipped as a board-scoped `workstreams` table (#41); labels stay org-scoped tags |
 
 ---
 
@@ -592,6 +594,8 @@ DB = database impact (None / Additive migration / Data backfill).
 | 1.7 | Task detail panel | ✅ v1 | Status line (parent link, column, type, priority, blocked + since, sign-off); searchable assignee picker (keyboard); date clear buttons; collapsible Attachments / Checklist (n/m) / Comments (n) / Activity (collapsed by default), per-user; theme-aware AA priority colours everywhere (`PRIORITY_META.text`); archive/restore and read-only from S2. Owner picker added with 2.4 | 2.4 | None | ✅ P1 |
 
 ### Phase 2 — Core PM capabilities (P2)
+
+**Status (2026-12-05): complete.** 2.0–2.8 released (#33–#43), each with a verified backup where the schema changed and an authenticated production smoke after deploy. Next: Phase 3 (templates).
 
 | ID | Feature | Existing | Proposed | Deps | DB | Impl |
 |---|---|---|---|---|---|---|
