@@ -348,10 +348,17 @@ customer boards remain WORKSPACE and there are no customer board roles, so effec
 | 2026-12-04 | #34 | `f3a993a` | Owner + collaborators; backfill 2026-12-card-owners (7 tasks; re-run 0) | ✅ smoke 24/24 |
 | 2026-12-04 | #35 | `cac3c00` | Smoke: task ID, owner, search by ID, categories | ✅ smoke 27/27 |
 | 2026-12-04 | #36 | `8ff6c05` | List/Table view | ✅ smoke 28/28 |
+| 2026-12-04 | #38 | `6b6c3f4` | CSV import + List export; smoke import check (validation only) | ✅ smoke 29/29 |
+| 2026-12-05 | #39 | `38b9d85` | Task dependencies: migration, RLS 016, backfill (0 rows), UI | ✅ smoke 29/29 (after 2 transient failures, see note) |
+
+Note (#39): the first two post-deploy smoke runs failed at a sign-in wait (no-access member, then the
+first check) with no app error; production endpoints answered 200 and the third run passed 29/29.
+Treated as transient; to watch: if it recurs, raise the smoke's sign-in timeout and capture the
+login page on failure.
 
 **Production QA (live since 2026-12-04):** `qa:account:prod` provisioned
 `qa-admin@` / `qa-member@kelbara.test` and the isolated "Kelbara QA"
-workspace (5 boards, one per template). `qa:smoke:prod` passes 28/28 (was 17)
+workspace (5 boards, one per template). `qa:smoke:prod` passes 29/29 (was 17)
 (admin + member) and runs after every deploy. Re-runs are idempotent and
 leave no data behind.
 
@@ -592,10 +599,10 @@ DB = database impact (None / Additive migration / Data backfill).
 | 2.0 | Workflow categories | ✅ | `columns.category` (Not started / In progress / In review / Completed / Cancelled), independent of column names; set in board settings (configure access, as the Done toggle was). Completed/Cancelled close a task (`is_done_column` kept in sync, legacy toggle still works). Additive: existing columns stay uncategorised (done column = Completed), so no figure changed. Completion excludes cancelled; dashboard open-by-stage; cancelled never overdue; progress bar + column badges | — | Additive enum column | ✅ #33 |
 | 2.3 | Workstreams | ❌ (labels are org-scoped, free-form) | Board-scoped `Workstream` table (name, colour, position) + nullable `Card.workstreamId`. Labels stay as cross-cutting tags. Rejected alternative: a SELECT custom field — those are per card type, so can't be board-wide | 3.1 | New table + RLS + isolation test | ⏸ |
 | 2.4 | Responsible owner + collaborators | ✅ | Nullable `cards.owner_id`; owner is always an assignee (DB check trigger + clear-on-unassign trigger), other assignees = collaborators, so assignee behaviour is unchanged. `card.setOwner` (edit access; owner must see the board; auto-assigns + notifies). Backfill `2026-12-card-owners`: sole person assignee → owner; multi-assignee tasks left without (prod: 7 tasks). Panel owner picker, owner ring on cards, owner filter + swimlanes, My Work "I own / I collaborate on" + badge, List column, CSV column | — | Additive + reviewed backfill | ✅ #34 |
-| 2.5 | Dependencies | 🟡 single `blockedByCardId` | `CardDependency(fromCardId, toCardId, type: BLOCKS/RELATES)`; predecessor/successor = BLOCKS read both ways. Self/cycle checks (recursive CTE), same-org enforcement, warn-on-complete. Migrate `blockedByCardId` rows in, keep the column read-compatible for a release | — | New table + RLS + backfill | ⏸ |
+| 2.5 | Dependencies | ✅ | `card_dependencies` (BLOCKS / RELATES), workspace-wide incl. cross-board. RLS 016: read = both boards readable; add = edit waiting task's board + read blocker's; remove = edit either; no update. Trigger derives both board ids, refuses cross-workspace. No loops via `app.dependency_creates_cycle()` (security definer, boolean only, sees hidden boards) + per-workspace advisory lock. Link by typed ID; finishing with open blockers allowed but warned; "Waiting on" on cards + List column; panel section. Backfill `2026-12-blocked-by-dependencies` (prod: 0 links existed); `blocked_by_card_id` kept | — | New table + RLS + backfill | ✅ #39 |
 | 2.6 | Subtasks | ✅ parent/child, progress, rollups | Fix A1 (full ancestor walk); "Add subtask" inline in panel; clearer checklist vs subtask labelling | — | None | ⬜ |
 | 2.7 | My Work | 🟡 assigned-to-me list, filters | Sections: due today / upcoming / overdue / blocked / awaiting my sign-off / recently completed; owned-by-me after 2.4 | 2.4 | None | ⬜ |
-| 2.8 | CSV import/export | 🟡 export only (Backlog) | Import wizard: map columns → preview → validate (unknown users/columns are errors, never auto-created) → result report. Export filtered/selected from List | 2.1 | None | ⬜ |
+| 2.8 | CSV import/export + bulk | ✅ | List → Import: file ≤ 2 MB / 200 tasks, column matching (export headers + synonyms), check, import. Server re-validates every row (statuses, types, existing labels, people who can see the board, contacts; YYYY-MM-DD dates; no sign-off columns); nothing auto-created; any error → nothing written; one transaction, audit tagged `csv-import`; no notifications/automations on import. List → Export: selected or shown tasks, round-trips. Bulk status/priority/owner/archive in List (#36) | 2.1 | None | ✅ #38 |
 
 ### Phase 3 — Templates (P3)
 
