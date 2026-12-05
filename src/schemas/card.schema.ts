@@ -10,6 +10,12 @@ export const createCardSchema = z.object({
   priority: priority.optional(),
 });
 
+/// Inline "Add sub-task" in the task panel (roadmap 2.6).
+export const addSubtaskSchema = z.object({
+  parentCardId: z.string(),
+  title: z.string().trim().min(1, "Title is required").max(200),
+});
+
 export const updateCardSchema = z.object({
   cardId: z.string(),
   title: z.string().trim().min(1).max(200).optional(),
